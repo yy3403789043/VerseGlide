@@ -45,6 +45,11 @@ def run(root):
    assert current()==(3456,180000) and not s.ncm_id
    s.accept(sample(source='Spotify.exe',stamp=10**27))
    assert current()==(0,0) and not s.ncm_id
+  s.accept(sample(pos=4521,duration=0))
+  assert current()==(4521,180000) and s.ncm_id=='123'
+  s.accept(sample(pos=0,duration=0))
+  assert current()==(0,180000)
+  s.accept(sample(source='Spotify.exe'))
   path.write_bytes(b'invalid')
   s.accept(sample())
   assert not s.ncm_id and current()==(0,0)
@@ -57,7 +62,24 @@ def run(root):
   get.return_value=json.dumps(dict(lrc=dict(lyric='[00:01.00]a\n[00:03.00]b')))
   assert src.fetch(song,'ncm',lambda:True,ncm_id='123')[0]=='123'
   assert get.call_count==1 and '/lyric/v1?id=123&' in get.call_args.args[1]
+  get.return_value=json.dumps(dict(code=503))
+  assert not src.fetch(song,'ncm',lambda:True,ncm_id='888')
+  get.return_value=json.dumps(dict(lrc=dict(lyric='[00:01.00]line'),yrc=dict(lyric='[1000,1500](1000,0,0)bad')))
+  with patch.object(src.time,'monotonic',return_value=src.time.monotonic()+50):
+   assert src.fetch(song,'ncm',lambda:True,ncm_id='888')==('888','[00:01.00]line')
  print('NetEase missing timeline, pause, repeat, track change, valid SMTC, invalid DB, exact ID and offline OK')
 
+
+def malformed():
+ import bridge
+ def decode(line):
+  return [(r[2],''.join(z[0] for z in r[3])) for r in bridge.parse(src.timed(line,10000))]
+ assert decode('[1000,1500](1000,400,0)first(1400,0,0)second')==[(False,'firstsecond')]
+ assert decode('[1000,1500](12000,300,0)text')==[(False,'text')]
+ assert decode('[00:01.00]One <00:01.50>two <00:02.00>three\n[00:04.50]Four')==[(True,'One two three'),(False,'Four')]
+ assert decode('[00:01.00]a\n[00:02.00]b<00:02.60>c<00:03.00>')==[(False,'a'),(True,'bc')]
+ print('Missing syllable durations, mixed LRC and untagged starting words OK')
+
 if __name__=='__main__':
+ malformed()
  with TemporaryDirectory() as tmp:run(Path(tmp))

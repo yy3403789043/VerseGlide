@@ -28,11 +28,14 @@ class Session:
    updated=datetime.datetime.now(datetime.timezone.utc)
   self.timeline=Obj(position=datetime.timedelta(milliseconds=int(pos)),end_time=datetime.timedelta(milliseconds=int(length)),last_updated_time=updated)
   if changed:self.netease=None
-  if int(length)<=0 and int(pos)==0:
+  if int(length)<=0:
    from sources import player
    if player(source)[0]=='网易云音乐':
     from netease import Clock
-    if not self.netease:self.netease=Clock(song,int(state)==4)
+    if not self.netease:
+     self.netease=Clock(song,int(state)==4)
+     self.native_position=False
+    self.native_position|=int(pos)>0
     self.netease.update(int(state)==4)
    else:self.netease=None
   else:self.netease=None
@@ -51,6 +54,10 @@ class Session:
   if self.netease:
    pos,length=self.netease.update(self.info.playback_status==4)
    if length:
+    # Some clients omit only the duration. Preserve native seek reports.
+    if self.native_position:
+     self.timeline.end_time=datetime.timedelta(milliseconds=length)
+     return self.timeline
     return Obj(position=datetime.timedelta(milliseconds=pos),end_time=datetime.timedelta(milliseconds=length),
                last_updated_time=datetime.datetime.now(datetime.timezone.utc))
   return self.timeline

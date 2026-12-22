@@ -73,31 +73,59 @@ def local(song,folder_override=None):
     except (OSError,UnicodeError):pass
 
 def timed(body,d):
- # Public YRC uses absolute millisecond starts. Enhanced LRC uses <mm:ss.xx>.
+ # Keep plain lines in mixed files. A broken syllable must not erase text.
  root=ET.Element('tt');parent=ET.SubElement(root,'body')
  def stamp(t):return f'{t/1000:.3f}'
- def emit(start,end,notes):
-  if not notes or start<0 or start>=d or end<=start or end>d+3000:return
+ def emit(start,end,notes,text):
+  if not text.strip() or not 0<=start<d or end<=start or end>d+3000:return
   row=ET.SubElement(parent,'p',begin=stamp(start),end=stamp(min(d,end)))
+  if not notes or any(not 0<=x<y<=d+3000 or x>=d for x,y,w in notes if w.strip()):
+   row.text=text
+   return
   for x,y,word in notes:
-   if word.strip() and 0<=x<y<=d+3000:ET.SubElement(row,'span',begin=stamp(x),end=stamp(y)).text=word
+   if word.strip():ET.SubElement(row,'span',begin=stamp(x),end=stamp(min(y,d))).text=word
  def ms(a,b,c):return (int(a)*60+int(b))*1000+int((c or '').ljust(3,'0'))
- elrc=[]
+ line_tag=re.compile(r'\[(\d{1,3}):(\d\d)(?:[.:](\d{1,3}))?\]')
+ word_tag=re.compile(r'<(\d{1,3}):(\d\d)(?:[.:](\d{1,3}))?>')
+ ytag=re.compile(r'\((\d{1,9}),(\d{1,9}),-?\d+\)')
+ elrc={};enhanced=False
  for raw in body.splitlines()[:2500]:
   if len(raw)>4096:continue
   m=re.match(r'^\[(\d{1,9}),(\d{1,9})\]',raw)
   if m:
    start,length=map(int,m.groups())
-   notes=[(int(x),int(x)+int(y),w) for x,y,w in re.findall(r'\((\d{1,9}),(\d{1,9}),-?\d+\)(.*?)(?=\(\d+,\d+,-?\d+\)|$)',raw)]
-   emit(start,start+length,notes);continue
-  m=re.match(r'^\[(\d{1,3}):(\d\d)(?:[.:](\d{1,3}))?\](.*)$',raw)
-  if m:
-   start=ms(*m.groups()[:3]);notes=[(ms(a,b,c),w) for a,b,c,w in re.findall(r'<(\d{1,3}):(\d\d)(?:[.:](\d{1,3}))?>([^<]*)',m[4])]
-   if notes:elrc.append((start,notes))
- for i,(start,notes) in enumerate(elrc):
-  end=elrc[i+1][0] if i+1<len(elrc) else d
-  if notes[-1][1]=='':end=min(end,notes[-1][0])
-  emit(start,end,[(x,notes[j+1][0] if j+1<len(notes) else min(end,x+600),w) for j,(x,w) in enumerate(notes)])
+   payload=raw[m.end():];marks=list(ytag.finditer(payload))
+   if not marks:continue
+   notes=[(int(k[1]),int(k[1])+int(k[2]),payload[k.end():marks[j+1].start() if j+1<len(marks) else None]) for j,k in enumerate(marks)]
+   if payload[:marks[0].start()].strip():notes=[]
+   emit(start,start+length,notes,ytag.sub('',payload))
+   continue
+  if not line_tag.match(raw):continue
+  payload=line_tag.sub('',raw)
+  if not payload.strip():continue
+  marks=list(word_tag.finditer(payload))
+  text=word_tag.sub('',payload)
+  if not text.strip():continue
+  enhanced|=bool(marks)
+  for index,tag in enumerate(line_tag.finditer(raw)):
+   if index>=32:break
+   start=ms(*tag.groups())
+   if start>=d:continue
+   notes=[]
+   if index:elrc.setdefault(start,([],text));continue
+   if marks and payload[:marks[0].start()].strip():notes.append((start,payload[:marks[0].start()]))
+   for j,k in enumerate(marks):
+    notes.append((ms(*k.groups()),payload[k.end():marks[j+1].start() if j+1<len(marks) else None]))
+   elrc.setdefault(start,(notes,text))
+   if len(elrc)>1500:return
+ if enhanced:
+  starts=sorted(elrc)
+  for i,start in enumerate(starts):
+   notes,text=elrc[start]
+   end=starts[i+1] if i+1<len(starts) else d
+   if notes and not notes[-1][1].strip() and notes[-1][0]>start:end=min(end,notes[-1][0])
+   spans=[(x,notes[j+1][0] if j+1<len(notes) else min(end,x+600),w) for j,(x,w) in enumerate(notes)]
+   emit(start,end,spans,text)
  if len(parent):return ET.tostring(root,encoding='unicode')
 
 @functools.lru_cache(1)
@@ -225,9 +253,14 @@ def fetch(song,provider,active,apple_id=None,ncm_id=None):
     raw=get(provider,'https://music.163.com/api/song/lyric/v1?id='+track+'&lv=-1&kv=-1&tv=-1&yv=-1&rv=-1&ytv=-1&yrv=-1',active)
     if not raw:return
     lyrics=json.loads(raw)
-    yrc=(lyrics.get('yrc') or {}).get('lyric','')
-    lrc=(lyrics.get('lrc') or {}).get('lyric','')
-    body=yrc if yrc and timed(yrc,d) else lrc
+    if lyrics.get('code',200)!=200:raise ValueError('lyrics temporarily unavailable')
+    def lyric_text(name):
+     value=lyrics.get(name)
+     text=value.get('lyric') if isinstance(value,dict) else None
+     return text if isinstance(text,str) else ''
+    yrc,lrc=lyric_text('yrc'),lyric_text('lrc')
+    score=timed(yrc,d) if yrc else None
+    body=yrc if score and ('<span ' in score or not f.parse(lrc,d)) else lrc
     if not body or (body==lrc and not f.parse(body,d)):return
     result=(track,body)
     if enabled(provider) and active():

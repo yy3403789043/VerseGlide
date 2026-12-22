@@ -2,6 +2,9 @@
 
 ## 0.1.5 · Windows 11 x64
 
+- 保留混合 LRC 中的普通行和首个时间标签前的歌词。逐字时长异常时保留整句，优先使用同一来源的有效逐行版。网络服务临时出错时会重试。
+- Preserve plain lines and leading words in mixed LRC files. Invalid syllable durations fall back to the line text or a usable line-timed copy from the same provider. Retry temporary provider errors.
+
 - 修复播放器返回无效时间戳时词漾反复重连的问题。网易云音乐只提供歌名和歌手时，可从本机最新播放记录匹配歌曲编号、时长和起播时间。支持暂停、恢复和单曲循环。手动跳转后可能有偏差。
 - Fixed reconnect loops caused by invalid media timestamps. If NetEase Cloud Music omits its timeline, VerseGlide can match the latest local play record for the track ID, duration and start time. The estimated clock follows pauses, resumes and repeats but may drift after a seek.
 
