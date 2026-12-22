@@ -2,28 +2,28 @@
 
 [English](README.en.md) · [隐私与联网](PRIVACY.md) · [参与开发](CONTRIBUTING.md) · [MIT](LICENSE)
 
-让歌词浮在正在使用的窗口上。播放音乐时，词漾通过 Windows 媒体会话跟踪进度，自动匹配带时间戳的歌词。鼠标移入显示控制栏，移开后只留歌词。
+**把 Apple Music 全屏歌词的流动感带到 Windows 桌面。** 无论你用 Apple Music、Spotify、网易云音乐还是 QQ 音乐，词漾都会跟随正在播放的歌，把歌词悬浮在当前窗口上方。
 
-**Windows 11 x64 · 0.1.0 · 中文界面**
+[**下载 Windows 11 x64 版**](https://github.com/yy3403789043/VerseGlide/releases/latest/download/VerseGlide.exe) · [查看版本说明](https://github.com/yy3403789043/VerseGlide/releases/latest) · 中文界面 · 单文件免安装
+
+![词漾逐字动图，英文歌词从左向右渐亮，长音轻抬发光，换行时译文一起滚动](docs/images/lyrics.gif)
+
+## 歌词跟着歌声走
+
+- **逐字扫光和长音动效**　高亮沿着字母和汉字从左向右推进。长音轻轻抬起、放大、发光，换行时上下两句渐渐虚化，当前句滑入焦点。
+- **实时跟随播放进度**　暂停、继续或拖动进度条，歌词会根据播放器报时重新对齐。前奏有圆点提示，尾奏保留最后一句。
+- **跨播放器自动找词**　通过 Windows 媒体会话识别播放器。开启联网后，可从 AMLL、网易云音乐和 LRCLIB 补词。有逐字时间戳就逐字显示，只有逐行时间戳时按行渐亮。
+- **外观随你调整**　可选字体、字号、颜色、对齐、行距和动效。背景可全透明，也可用磨砂玻璃，调整透明度和模糊程度。支持锁定和鼠标穿透。
+
+## 移入控制播放，移开只留歌词
+
+![中文逐字歌词和悬停控制栏，包含曲名、进度、音量、上一首、暂停和下一首](docs/images/controls.png)
+
+两组画面均由词漾渲染器使用原创示例歌词生成，渐变底色用于展示透明悬浮效果。播放控制与进度同步取决于客户端提供的 Windows 媒体会话。词漾为独立项目，与 Apple 无隶属关系。
 
 ## 下载使用
 
-[下载 VerseGlide.exe（Windows 11 x64）](https://github.com/yy3403789043/VerseGlide/releases/latest/download/VerseGlide.exe) · [版本说明和校验值](https://github.com/yy3403789043/VerseGlide/releases/latest)
-
 双击运行，无需安装 Python 或编译器。首次运行会在 %LOCALAPPDATA%\VerseGlide 展开组件，并询问是否自动联网查词。播放音乐后显示歌词，右键托盘图标可打开设置或退出。更新时先退出旧版。程序暂未签名。
-
-## 从源码构建
-
-需要生成独立 EXE 时，在下方构建命令末尾加上 -Bundle。
-
-安装 [Python 3.13 x64](https://www.python.org/downloads/windows/)，确保终端的 `python --version` 显示 3.13。下载并解压源码 ZIP，在含有 build.ps1 的目录打开 PowerShell。检查脚本后执行以下命令。
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-.\VerseGlide.exe
-```
-
-构建脚本创建独立的 .venv，安装 Pillow、Zig 编译器，通过系统 C# 编译器和 Direct3D 构建桌面程序。构建时下载 [AMLL 元数据索引](https://github.com/amll-dev/amll-ttml-db)，不下载整库歌词。索引下载失败仍可使用其他来源。保留项目目录，之后双击 VerseGlide.exe 即可。
 
 首次启动选择「是」启用自动查词。选「否」仅使用本机文件和缓存。右键托盘声波图标 → 播放源，可随时切换。打开播放器并播放一首歌，在「更多」查看当前来源和本次请求统计。
 
@@ -66,3 +66,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 |卸载|从托盘退出并删除 EXE 或源码版项目目录。个人数据在 `%LOCALAPPDATA%\VerseGlide`，清理前备份自己的歌词|
 
 本项目独立开发，与 Apple、Spotify 及其他平台无隶属、赞助或认证关系。请勿上传未经授权的歌词、录音、字体、账号或缓存。
+
+## 从源码构建
+
+需要生成独立 EXE 时，在下方构建命令末尾加上 -Bundle。
+
+安装 [Python 3.13 x64](https://www.python.org/downloads/windows/)，确保终端的 `python --version` 显示 3.13。下载并解压源码 ZIP，在含有 build.ps1 的目录打开 PowerShell。检查脚本后执行以下命令。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+.\VerseGlide.exe
+```
+
+构建脚本创建独立的 .venv，安装 Pillow、Zig 编译器，通过系统 C# 编译器和 Direct3D 构建桌面程序。构建时下载 [AMLL 元数据索引](https://github.com/amll-dev/amll-ttml-db)，不下载整库歌词。索引下载失败仍可使用其他来源。保留项目目录，之后双击 VerseGlide.exe 即可。

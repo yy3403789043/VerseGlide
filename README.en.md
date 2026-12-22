@@ -2,26 +2,28 @@
 
 [中文](README.md) · [Privacy](PRIVACY.md) · [License](LICENSE)
 
-A floating lyrics overlay for Windows 11 x64. Follow playback across compatible desktop players, highlight timed words, keep the final line visible, and reveal playback controls on hover. The settings interface is in Simplified Chinese.
+**Bring the feel of Apple Music’s full-screen lyrics to your Windows desktop.** VerseGlide follows the active player, from Apple Music and Spotify to NetEase Cloud Music and QQ Music, and floats lyrics above your work.
+
+[**Download for Windows 11 x64**](https://github.com/yy3403789043/VerseGlide/releases/latest/download/VerseGlide.exe) · [Release notes](https://github.com/yy3403789043/VerseGlide/releases/latest) · Single EXE · Simplified Chinese interface
+
+![Word highlights sweep across letters, held notes glow and the translation scrolls with the next line](docs/images/lyrics.gif)
+
+## Follow each word
+
+- **Animated lyrics.** Highlights travel across individual letters and characters. Held notes lift, expand and glow as surrounding lines slide out of focus.
+- **Live playback sync.** The overlay checks the player’s timeline as you pause, resume or seek. Animated dots mark the intro and the last line stays visible through the outro.
+- **Automatic player detection.** With online lookup enabled, VerseGlide can find lyrics through AMLL, NetEase Cloud Music and LRCLIB. Tracks with word timestamps get animated highlights. Line-timed lyrics fade in one line at a time.
+- **Customize the overlay.** Choose a font, size, color, alignment, line spacing and motion. Keep the background transparent or adjust the opacity and blur of frosted glass. Lock the overlay for click-through.
+
+## Hover for playback controls
+
+![Chinese lyrics above the track title, seek bar, volume and playback controls](docs/images/controls.png)
+
+Captured from the VerseGlide renderer using original sample lyrics. Gradients illustrate the transparent overlay. Controls and synchronization depend on the player’s Windows media session. VerseGlide is an independent project unaffiliated with Apple.
 
 ## Download
 
-[Download VerseGlide.exe for Windows 11 x64](https://github.com/yy3403789043/VerseGlide/releases/latest/download/VerseGlide.exe) · [Release notes and checksums](https://github.com/yy3403789043/VerseGlide/releases/latest)
-
 Run the EXE directly. No Python installation is required. On first launch it extracts components under %LOCALAPPDATA%\VerseGlide and asks whether to enable online lyrics. Use the tray menu to exit before updating. The executable is unsigned.
-
-## Build from source
-
-Append -Bundle to the build command below to embed the runtime.
-
-Install 64-bit Python 3.13 and verify that `python` points to it. Extract the source and open PowerShell in the project directory. Review the script before running it.
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-.\VerseGlide.exe
-```
-
-Keep the project directory intact. The build installs Pillow and Zig into a virtual environment, compiles the native overlay and Windows media helper, and downloads the AMLL metadata index from GitHub. No commercial lyrics are bundled.
 
 Choose **Yes** at first launch for automatic lyric lookup. **No** uses local files and cached results only. Right-click the tray icon and open 播放源 (Sources) to change this later. Ctrl + Alt + L toggles temporary click-through. Right-click the tray icon to unlock or recover the overlay.
 
@@ -36,3 +38,16 @@ Supply your own files in `%LOCALAPPDATA%\VerseGlide\歌词` using `Artist - Titl
 The overlay samples small desktop regions for contrast and glass effects. Locking uses a mouse hook to handle right-click unlock. Settings and cached files stay in the local user profile. Exit from the tray before removing the program. Back up your own lyrics before deleting local data.
 
 Independent project. No endorsement or affiliation with Apple, Spotify or other service providers.
+
+## Build from source
+
+Append -Bundle to the build command below to embed the runtime.
+
+Install 64-bit Python 3.13 and verify that `python` points to it. Extract the source and open PowerShell in the project directory. Review the script before running it.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+.\VerseGlide.exe
+```
+
+Keep the project directory intact. The build installs Pillow and Zig into a virtual environment, compiles the native overlay and Windows media helper, and downloads the AMLL metadata index from GitHub. No commercial lyrics are bundled.
