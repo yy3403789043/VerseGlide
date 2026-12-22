@@ -316,7 +316,9 @@ def load(song,style=0,active=lambda:True,network=False,prior=None,player='',ncm_
   if not active() or not src.enabled(name):return
   data=fallback.read(song,name)
   if name=='ncm' and ncm_id and data and data[0]!=ncm_id:data=None
-  if not data and online:data=src.fetch(song,name,active,ncm_id=ncm_id)
+  if not data and online:
+   if name=='ncm' and ncm_id:data=src.fetch(song,name,active,ncm_id=ncm_id)
+   else:data=src.fetch(song,name,active)
   if data:
    if name=='ncm':offer(*data,'网易云音乐','yrc')
    else:offer(*data,'AMLL','ttml')
