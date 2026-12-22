@@ -13,14 +13,29 @@ from types import SimpleNamespace as Obj
 class Session:
  source_app_user_model_id='';serial=0
  def __init__(self,manager):
-  self.manager=manager;self.handlers={};self.track=None
+  self.manager=manager;self.handlers={};self.track=None;self.netease=None
  def accept(self,line):
   pos,length,stamp,state,flags,*fields=line.split('\t')
   title,artist,album,source=[base64.b64decode(x).decode('utf8') for x in fields[:4]]
   self.source_app_user_model_id=source;self.serial=int(fields[4])
   song=(title,artist,album);changed=self.track!=song
   self.track=song;f=int(flags)
-  self.timeline=Obj(position=datetime.timedelta(milliseconds=int(pos)),end_time=datetime.timedelta(milliseconds=int(length)),last_updated_time=datetime.datetime.fromtimestamp(int(stamp)/1000,datetime.timezone.utc))
+  # An unset WinRT DateTime is 1601-01-01, outside Windows CRT time.
+  try:
+   if int(stamp)<=0:raise ValueError
+   updated=datetime.datetime.fromtimestamp(int(stamp)/1000,datetime.timezone.utc)
+  except (OSError,ValueError,OverflowError):
+   updated=datetime.datetime.now(datetime.timezone.utc)
+  self.timeline=Obj(position=datetime.timedelta(milliseconds=int(pos)),end_time=datetime.timedelta(milliseconds=int(length)),last_updated_time=updated)
+  if changed:self.netease=None
+  if int(length)<=0 and int(pos)==0:
+   from sources import player
+   if player(source)[0]=='网易云音乐':
+    from netease import Clock
+    if not self.netease:self.netease=Clock(song,int(state)==4)
+    self.netease.update(int(state)==4)
+   else:self.netease=None
+  else:self.netease=None
   self.info=Obj(playback_status=int(state),controls=Obj(is_playback_position_enabled=bool(f&1),is_play_enabled=bool(f&2),is_pause_enabled=bool(f&4)))
   for key,fn in tuple(self.handlers.items()):
    if changed or key!='media_properties_changed':fn(self,None)
@@ -30,7 +45,15 @@ class Session:
    return add
   if name.startswith('remove_'):return lambda tok:self.handlers.pop(tok,None)
   raise AttributeError(name)
- def get_timeline_properties(self):return self.timeline
+ @property
+ def ncm_id(self):return self.netease.key if self.netease else None
+ def get_timeline_properties(self):
+  if self.netease:
+   pos,length=self.netease.update(self.info.playback_status==4)
+   if length:
+    return Obj(position=datetime.timedelta(milliseconds=pos),end_time=datetime.timedelta(milliseconds=length),
+               last_updated_time=datetime.datetime.now(datetime.timezone.utc))
+  return self.timeline
  def get_playback_info(self):return self.info
  async def try_get_media_properties_async(self):
   t,a,b=self.track;return Obj(title=t,artist=a,album_title=b)

@@ -82,6 +82,8 @@ Lock the overlay to let clicks and scrolling reach the app underneath. Right-cli
 
 ## 支持范围
 
+**网易云音乐不显示歌词？** 打开网易云音乐「设置 → 系统 → 开启 SMTC」。这也会让 Windows 和支持该功能的应用收到播放信息。如果播放器只提供歌名和歌手，词漾会只读核对本机最新一条播放记录，匹配后补齐时长并按起播时间估计进度。暂停会冻结进度。手动跳转、倍速或中途启动时可能有偏差，下一首会重新计时。若记录不可用或不匹配，词漾不会套用上一首的时间轴。
+
 |播放器|连接方式与边界|
 |---|---|
 |Apple Music、Spotify 桌面版及 Microsoft Store 版|通过 Windows 媒体会话获取曲名、歌手和进度。不需要向词漾提供账号，不读取播放器私有歌词缓存|

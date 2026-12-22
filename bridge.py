@@ -287,7 +287,7 @@ def validate_holds(row):
   return begin,end,False,[("".join(n[0] for n in notes),begin,end,0.)]
  return row
 
-def load(song,style=0,active=lambda:True,network=False,prior=None,player=''):
+def load(song,style=0,active=lambda:True,network=False,prior=None,player='',ncm_id=None):
  import sources as src
  if song[3]<=1 or not active():return
  best=None
@@ -315,7 +315,8 @@ def load(song,style=0,active=lambda:True,network=False,prior=None,player=''):
  def provided(name,online):
   if not active() or not src.enabled(name):return
   data=fallback.read(song,name)
-  if not data and online:data=src.fetch(song,name,active)
+  if name=='ncm' and ncm_id and data and data[0]!=ncm_id:data=None
+  if not data and online:data=src.fetch(song,name,active,ncm_id=ncm_id)
   if data:
    if name=='ncm':offer(*data,'网易云音乐','yrc')
    else:offer(*data,'AMLL','ttml')
@@ -613,7 +614,7 @@ async def follow(link,signals):
     def active(g=generation,t=track,src=session):
      return g==generation and track==t and session is src and getattr(manager,'session',src) is src and (not hasattr(link,"mem") or len(link.mem)<=108 or link.mem[108]==pref)
     online=network and (tries>1 or player=='网易云音乐')
-    pending=asyncio.create_task(asyncio.to_thread(load,track,style,active,online,prior,player if known else ''))
+    pending=asyncio.create_task(asyncio.to_thread(load,track,style,active,online,prior,player if known else '',getattr(session,'ncm_id',None)))
    tick=time.perf_counter()*1000
    age=(time.time()-stamp)*1000
    state=(pos,playing,stamp)

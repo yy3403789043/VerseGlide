@@ -5,7 +5,7 @@ here=Path(__file__).resolve().parent
 prefix=Path(sys.base_prefix)
 assert sys.version_info[:2]==(3,13) and sys.maxsize>2**32
 files={}
-for n in ('SessionHost.exe','bridge.py','session.py','fallback.py','sources.py','translation.py','amll.json.gz','ticker.py','control.py'):
+for n in ('SessionHost.exe','bridge.py','session.py','netease.py','fallback.py','sources.py','translation.py','amll.json.gz','ticker.py','control.py'):
  if n=='amll.json.gz' and not (here/n).exists():continue
  files[n]=(here/n).read_bytes()
 for n in ('pythonw.exe','python313.dll','python3.dll','vcruntime140.dll','vcruntime140_1.dll','LICENSE.txt'):
@@ -35,7 +35,7 @@ files['Pillow-LICENSE.txt']=next(src.parent.glob('pillow-*.dist-info/licenses/LI
 for name in ('NOTICE.md','PRIVACY.md','README.md','README.en.md','LICENSE','CONTRIBUTING.md'):
  files[name]=(here/name).read_bytes()
 files['Components.txt']=(
- f'VerseGlide 0.1.4\nCPython {sys.version.split()[0]} (selected standard library modules, LICENSE.txt)\n'
+ f'VerseGlide 0.1.5\nCPython {sys.version.split()[0]} (selected standard library modules, LICENSE.txt)\n'
  f'Pillow {PIL.__version__} (selected modules and native components, Pillow-LICENSE.txt)\n'
  'AMLL metadata (CC0) https://github.com/amll-dev/amll-ttml-db\n'
  'See NOTICE.md for dependencies and LICENSE for VerseGlide.\n').encode()

@@ -180,7 +180,7 @@ def get(provider,url,active):
 def fetch(song,provider,active,apple_id=None,ncm_id=None):
  if not f.safe(song) or not enabled(provider) or not active():return
  saved=f.read(song,provider)
- if saved:return saved
+ if saved and (provider!='ncm' or not ncm_id or saved[0]==ncm_id):return saved
  if f.OFF.exists():return
  name=file_for(song,apple_id,ncm_id) if provider=='amll' else ''
  verify_tail=False
@@ -189,7 +189,7 @@ def fetch(song,provider,active,apple_id=None,ncm_id=None):
   if not name:return
   verify_tail=True
  with access:
-  now=time.monotonic();key=(song,provider,name)
+  now=time.monotonic();key=(song,provider,name,ncm_id)
   if not active() or cooldown.get(provider,0)>now or hold.get(key,0)>now:return
   if len(hold)>256:hold.pop(next(iter(hold)))
   hold[key]=now+3600
@@ -211,14 +211,17 @@ def fetch(song,provider,active,apple_id=None,ncm_id=None):
     result=(name.split('-')[0],body)
    else:
     t,a,_,d=song
-    clean=re.sub(r'\s*[\[(](?:feat\.?|ft\.?|featuring)\s+.*?[)\]]','',t,flags=re.I)
-    args=dict(s=f.han(clean+' '+a),type=1,limit=12,offset=0)
-    raw=get(provider,'https://music.163.com/api/search/get/web?'+urllib.parse.urlencode(args),active)
-    if not raw:return
-    data=json.loads(raw)
-    if data.get('code')!=200:raise ValueError('catalog')
-    track=choose(song,data.get('result',{}).get('songs',[]))
-    if not track:return
+    track=ncm_id
+    if not track or not re.fullmatch(r'[1-9][0-9]{0,18}',str(track)):
+     clean=re.sub(r'\s*[\[(](?:feat\.?|ft\.?|featuring)\s+.*?[)\]]','',t,flags=re.I)
+     args=dict(s=f.han(clean+' '+a),type=1,limit=12,offset=0)
+     raw=get(provider,'https://music.163.com/api/search/get/web?'+urllib.parse.urlencode(args),active)
+     if not raw:return
+     data=json.loads(raw)
+     if data.get('code')!=200:raise ValueError('catalog')
+     track=choose(song,data.get('result',{}).get('songs',[]))
+     if not track:return
+    track=str(track)
     raw=get(provider,'https://music.163.com/api/song/lyric/v1?id='+track+'&lv=-1&kv=-1&tv=-1&yv=-1&rv=-1&ytv=-1&yrv=-1',active)
     if not raw:return
     lyrics=json.loads(raw)
