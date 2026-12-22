@@ -13,27 +13,49 @@ STATE=sources.FOLDER.parent
 ROOT=sources.FOLDER
 ROOT.mkdir(exist_ok=True,parents=True)
 def tm(s):
+ s=s.strip()
+ if s.endswith('ms'):return round(float(s[:-2]))
  n=0.
  for z in s.rstrip('s').split(':'):n=n*60+float(z)
  return round(n*1000)
 def role(e):return next((v for k,v in e.attrib.items() if k.endswith('}role') or k=='role'),'')
+def parts(node):
+ # Styling and grouping spans can surround the actual timed syllables.
+ # Keep punctuation and tails. Never turn translation or backing vocals
+ # into lead lyrics, and never invent timings for untimed text.
+ if node.text:yield node.text,None,None
+ for child in node:
+  if role(child) not in ('x-bg','x-translation','x-roman'):
+   if len(child):
+    inner=list(parts(child))
+    if any(a is not None for _,a,_ in inner):
+     yield from inner
+     if child.tail:yield child.tail,None,None
+     continue
+    raw=''.join(v for v,_,_ in inner)
+   else:raw=child.text or ''
+   a=z=None
+   if raw.strip() and child.get('begin') and child.get('end'):
+    try:
+     start,end=tm(child.get('begin')),tm(child.get('end'))
+     if end>start:a,z=start,end
+    except (ValueError,OverflowError):pass
+   if raw:yield raw,a,z
+  if child.tail:yield child.tail,None,None
 def parse(txt):
  root=ET.fromstring(txt)
  lines=[]
  for p in root.findall('.//{*}body//{*}p'):
-  if 'begin' not in p.attrib or 'end' not in p.attrib:continue
-  begin,end=tm(p.get('begin')),tm(p.get('end'))
+  if role(p) in ('x-bg','x-translation','x-roman'):continue
+  pieces=[];pending=''
+  for raw,a,b in parts(p):
+   if a is None:pending+=raw
+   else:
+    pieces.append((pending+raw,a,b));pending=''
+  if not pieces and (not p.get('begin') or not p.get('end')):continue
+  begin=tm(p.get('begin')) if p.get('begin') else pieces[0][1]
+  end=tm(p.get('end')) if p.get('end') else pieces[-1][2]
   if begin>=end:continue
-  pieces=[];pending=p.text or ''
-  for s in p:
-   if role(s) not in ('x-bg','x-translation','x-roman'):
-    raw=''.join(s.itertext())
-    if s.get('begin') and s.get('end') and raw.strip():
-     a,b=tm(s.get('begin')),tm(s.get('end'))
-     if b>a:
-      pieces.append((pending+raw,a,b));pending=''
-    else:pending+=raw
-   pending+=s.tail or ''
   if not pieces:
    if not pending.strip():continue
    pieces=[(pending,begin,end)];word=False
@@ -408,14 +430,14 @@ class Link:
   struct.pack_into('<ddd',self.mem,8,now,position,speed)
   struct.pack_into('<I',self.mem,4,self.seq)
 class CacheWatch:
- # Subscribe only while waiting for an unknown track. No file contents leave
+ # Detect replacements and late arrivals during playback. No file contents leave
  # this machine. A periodic scan remains available if the directory moves.
  def __init__(self):
   k=ctypes.windll.kernel32
   first=k.FindFirstChangeNotificationW
   first.argtypes=(ctypes.c_wchar_p,ctypes.c_int,ctypes.c_uint32)
   first.restype=ctypes.c_void_p
-  handle=first(str(ROOT),True,1|2|16)
+  handle=first(str(ROOT),True,1|2|8|16)
   self.handle=ctypes.c_void_p(handle) if handle and handle!=ctypes.c_void_p(-1).value else None
  def changed(self):
   if not self.handle:return False
@@ -469,6 +491,7 @@ async def run(link):
   signals.bind(None);signals.watch_cache(False)
   if hasattr(signals,'manager') and hasattr(signals.manager,'close'):await signals.manager.close()
 async def follow(link,signals):
+ lastRefresh=-10.
  manager=None;session=None;track=None;valid=False;pending=None;nextCheck=nextMeta=nextRetry=0;tries=0
  source='';token=-1;generation=0;network=True;apple=True
  style=0;pref=0;previous=None;lastPos=0;timer=PlaybackClock();missingSince=None
@@ -557,6 +580,16 @@ async def follow(link,signals):
     if pending is not None:pending.cancel()
     style=requested;valid=False;pending=None;nextRetry=0;tries=0
    if not valid:signals.watch_cache(True)
+   if signals.watch and not signals.watch.handle and pending is None and now>=nextRetry:
+    signals.watch_cache(False);signals.watch_cache(True)
+   if signals.watch and (pending is None or now-lastRefresh>1) and signals.watch.changed():
+    lastRefresh=now
+    if pending is not None:
+     generation+=1;pending.cancel();pending=None
+    if not signals.watch.handle:signals.watch_cache(False)
+    if valid or tries or not nextRetry:nextRetry=now+.12
+    valid=False;tries=0
+    prior=None
    if pending is not None and pending.done():
     result=pending.result();pending=None
     if result:
@@ -567,14 +600,14 @@ async def follow(link,signals):
      origin=f'{originName} · {mode}'
      link.publish(packet,f'{origin} · {number} 行 · ID {key} | {track[0]} · {track[1]}')
      del result,packet
-     valid=True
-     nextRetry=now+(.18 if tries==1 else 45)
+     # A temporary fallback must not pin the track after an outage.
+     retry_native=player=='网易云音乐' and not originName.startswith(player) and network and sources.enabled('ncm')
+     valid=bool(signals.watch and signals.watch.handle) and not retry_native
+     nextRetry=now+45
     else:
      if not prior and (tries>=2 or not network):
       link.publish(None,'暂无匹配的同步歌词 | '+track[0])
      nextRetry=now+(.18 if tries==1 and network else 45)
-   if pending is None and signals.watch and signals.watch.changed():
-    valid=False;prior=None;tries=0;nextRetry=now+.18
    if not valid and pending is None and now>=nextRetry:
     tries+=1
     def active(g=generation,t=track,src=session):

@@ -1,5 +1,12 @@
 # 版本记录
 
+## 0.1.3 · Windows 11 x64
+
+- 识别嵌套在样式标签内的 TTML 逐字时间、毫秒时间和仅在字词上标注时间的行。逐行歌词保留原有时间轴。
+- 播放器专用目录出现原词时，优先读取新文件。切歌中断的在线请求不会再导致该曲一小时内无法重试。
+- Read nested TTML word timings, millisecond timestamps and lines timed only at the word level. Line-only lyrics keep their original timing.
+- New player-specific files can interrupt a pending fallback. Switching away and back no longer treats a cancelled request as a one-hour cache miss.
+
 ## 0.1.2 · Windows 11 x64
 
 - 界面支持简体中文、繁體中文、English、日本語、한국어、Español 和 Português。默认跟随 Windows，可在设置底部单独切换，不改变歌词译文偏好。

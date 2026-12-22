@@ -63,4 +63,76 @@ def run():
             assert b.translations('222',TTML,lines,0,SONG,'网易云音乐')[0]=={2000:'蓝天'}
     print('Player isolation, original script, short rests, malformed holds, same-source translations OK')
 
-if __name__=='__main__':run()
+
+def nested_timing():
+    grouped = ('<tt><body><p begin="1" end="4">('
+               '<span><span begin="1100ms" end="2">One</span> '
+               '<span begin="2" end="3"><span>two</span></span></span>'
+               '<span role="x-bg">ignore</span>)</p>'
+               '<p><span begin="5" end="6">三</span></p>'
+               '<p begin="7" end="8"><span>Plain</span></p></body></tt>')
+    lines = b.parse(grouped)
+    assert [row[2] for row in lines] == [True, True, False]
+    assert [(n[0], n[1], n[2]) for n in lines[0][3]] == [('(One',1100,2000),(' two)',2000,3000)]
+    assert lines[1][:2] == (5000,6000)
+    print('Nested styles, syllable timestamps, explicit millisecond units, line-only preservation OK')
+
+
+def cancelled_lookup():
+    import json
+    import sources as src
+    import fallback
+    sample=('Track','Composer','Album',15000)
+    calls=[]
+    def reply(*args):
+        calls.append(True)
+        if len(calls)==1:return None
+        if len(calls)==2:
+            return json.dumps({'code':200,'result':{'songs':[dict(id=42,name='Track',artists=[dict(name='Composer')],album=dict(name='Album'),duration=15000)]}})
+        return json.dumps({'lrc':{'lyric':'[00:02.00]Blue sky'}})
+    with tempfile.TemporaryDirectory() as td:
+        root=Path(td)
+        with patch.multiple(fallback,ROOT=root/'songs',OFF=root/'offline'),patch.multiple(src,NCM=root/'off',hold={},cooldown={},get=reply):
+            assert not src.fetch(sample,'ncm',lambda:not calls)
+            assert not src.hold
+            assert src.fetch(sample,'ncm',lambda:True)[0]=='42'
+            assert len(calls)==3
+    print('Cancelled search does not suppress the next playback OK')
+
+async def late_file():
+    import threading
+    import time
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from test_providers import Player
+    class Demo(Player):
+        def publish(self,packet,status):
+            if packet:self.status=status
+    with tempfile.TemporaryDirectory() as td:
+        root=Path(td);folder=root/'lyrics';folder.mkdir()
+        (root/'network-choice.flag').touch()
+        player=Demo('AppleInc.AppleMusicWin_test!App')
+        manager=SimpleNamespace(request_async=AsyncMock(return_value=player))
+        started=threading.Event();done=threading.Event()
+        def slow(*args):
+            started.set()
+            done.wait(4)
+        with patch.multiple(b,Manager=manager,ROOT=folder,STATE=root),patch.multiple(f,ROOT=root/'songs',OFF=root/'off'),patch.multiple(src,FOLDER=folder,fetch=slow):
+            task=asyncio.create_task(b.run(player))
+            try:
+                assert await asyncio.to_thread(started.wait,3)
+                start=time.monotonic()
+                dest=folder/'Apple Music';dest.mkdir()
+                (dest/'Lantern - Window.ttml').write_text(TTML,'utf8')
+                await asyncio.wait_for(task,2)
+                assert 'Apple Music 本地文件 · 逐字' in player.status
+                print('Local timing preempts delayed fallback in',round(1000*(time.monotonic()-start)),'ms')
+            finally:
+                done.set()
+                if not task.done():task.cancel()
+
+if __name__=='__main__':
+    nested_timing()
+    cancelled_lookup()
+    asyncio.run(late_file())
+    run()

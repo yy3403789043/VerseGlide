@@ -35,7 +35,7 @@ files['Pillow-LICENSE.txt']=next(src.parent.glob('pillow-*.dist-info/licenses/LI
 for name in ('NOTICE.md','PRIVACY.md','README.md','README.en.md','LICENSE','CONTRIBUTING.md'):
  files[name]=(here/name).read_bytes()
 files['Components.txt']=(
- f'VerseGlide 0.1.2\nCPython {sys.version.split()[0]} (selected standard library modules, LICENSE.txt)\n'
+ f'VerseGlide 0.1.3\nCPython {sys.version.split()[0]} (selected standard library modules, LICENSE.txt)\n'
  f'Pillow {PIL.__version__} (selected modules and native components, Pillow-LICENSE.txt)\n'
  'AMLL metadata (CC0) https://github.com/amll-dev/amll-ttml-db\n'
  'See NOTICE.md for dependencies and LICENSE for VerseGlide.\n').encode()

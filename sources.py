@@ -198,8 +198,10 @@ def fetch(song,provider,active,apple_id=None,ncm_id=None):
     body=get(provider,'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/raw-lyrics/'+name,active)
     if not body or not re.search(r'<tt(?:\s|>)',body) or '<!DOCTYPE' in body.upper():return
     doc=ET.fromstring(body)
-    ends=[p.get('end') for p in doc.findall('.//{*}body//{*}p') if p.get('end')]
+    ends=[node.get('end') for node in doc.findall('.//{*}body//{*}p') if node.get('end')]
+    if not ends:ends=[node.get('end') for node in doc.findall('.//{*}body//{*}span') if node.get('end')]
     def seconds(value):
+     if value.strip().endswith("ms"):return float(value.strip()[:-2])/1000
      result=0.
      for chunk in value.rstrip('s').split(':'):result=result*60+float(chunk)
      return result
@@ -234,3 +236,7 @@ def fetch(song,provider,active,apple_id=None,ncm_id=None):
   except (OSError,ValueError,KeyError,TypeError,AttributeError,ET.ParseError,EOFError) as e:
    cooldown[provider]=now+(180 if getattr(e,'code',0)==429 else 45)
    hold[key]=cooldown[provider]
+  finally:
+   # A canceled download is not a negative search result. A quick switch
+   # back to the same song must be able to retry immediately.
+   if not active() or f.OFF.exists() or not enabled(provider):hold.pop(key,None)
