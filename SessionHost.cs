@@ -26,7 +26,9 @@ class SessionHost {
    lower.Contains("musicbee")||lower.Contains("itunes")||lower.Contains("aimp")||lower.Contains("musicplayer2");
   if(kind==2&&!apple&&pref!="system"&&!pref.StartsWith("="))return -1;
   int playing=state==4?1000:0;
-  return playing+(pref=="system"&&current?500:0)+(apple?300:music?150:kind==1?90:0)+(same?30:0)+(current?20:0);
+  // Apple wins simultaneous playback. When both apps are paused keep
+  // following the last active music session, including seeks while paused.
+  return playing+(pref=="system"&&current?500:0)+(apple&&state==4?300:music?150:kind==1?90:0)+(same?30:0)+(current?20:0);
  }
  static Session Select(Manager manager,string pref,out int count){
   Session best=null,current=manager.GetCurrentSession();int top=-1;count=0;

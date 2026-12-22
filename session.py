@@ -58,6 +58,8 @@ class Session:
     if self.native_position:
      self.timeline.end_time=datetime.timedelta(milliseconds=length)
      return self.timeline
+    if self.manager is not None:
+     pos=self.netease.follow_bar(self.handlers.get('timeline_properties_changed'))
     return Obj(position=datetime.timedelta(milliseconds=pos),end_time=datetime.timedelta(milliseconds=length),
                last_updated_time=datetime.datetime.now(datetime.timezone.utc))
   return self.timeline

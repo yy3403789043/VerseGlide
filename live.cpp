@@ -830,6 +830,10 @@ int main(int argc,char**argv){
    ctx->Unmap(readback,0);
   }
   OK(chain->Present(0,0));chain->GetFrameStatistics(&prevStats);
+  // Diagnostics: report the cue actually presented, even when static frames are skipped.
+  bool cue=lyricsOn&&current>=0&&current<N;
+  *(volatile DWORD*)(linkData+120)=cue?current+1:0;
+  *(volatile DWORD*)(linkData+124)=cue?rows[current].begin:0;
   *(volatile DWORD*)(linkData+96)=++presents;
   if(audit&&elapsed>(compare?22500:layoutTest?3700:7200))run=false;
  }

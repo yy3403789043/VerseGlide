@@ -1,5 +1,12 @@
 # 版本记录
 
+## 0.1.6 · Windows 11 x64
+
+- 网易云音乐没有提供系统播放进度时，词漾在本机核对曲目与进度条。向前、向后或暂停时拖动，歌词会重新对齐。最小化后沿用最近一次有效位置，恢复主窗口后重新校准。
+- 修复多个播放器同时暂停时，词漾可能切到另一个播放器的问题。保留手动指定的播放源。
+- When NetEase omits the Windows timeline, VerseGlide checks the matching track and its progress bar locally. Lyrics follow forward and backward seeks, including while paused. Timing continues from the last known position when minimized and resyncs when the main window returns.
+- Fixed an unexpected change of player when several music sessions were paused. Explicit player preferences still take priority.
+
 ## 0.1.5 · Windows 11 x64
 
 - 保留混合 LRC 中的普通行和首个时间标签前的歌词。逐字时长异常时保留整句，优先使用同一来源的有效逐行版。网络服务临时出错时会重试。

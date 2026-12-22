@@ -15,6 +15,10 @@
 
 当网易云音乐的 Windows 媒体会话缺少时间轴时，词漾以只读方式查询本机 `%LOCALAPPDATA%\NetEase\CloudMusic\Library\webdb.dat` 中最近一条播放记录，核对歌名、歌手和可用的专辑信息。匹配后使用歌曲编号、时长和起播时间。只有允许联网并启用网易云歌词时，才会向网易云发送匹配到的编号查询歌词。不会上传播放记录、起播时间或数据库文件。
 
+若该会话也未提供播放位置，词漾会核对网易云进程、窗口标题和当前曲目。仅在匹配后，请求 Windows 在内存中临时绘制该播放器窗口，仅读回底部进度条附近的一小条像素用于校时。指针是否接近进度条和左键状态只用于调整采样频率。此功能不采集其他窗口或桌面，不保存或上传图像及鼠标信息。最小化或隐藏网易云主窗口时暂停取样。
+
+When NetEase omits the playback timeline, VerseGlide checks its latest local play record in read-only mode. If the process, window title and track match, Windows temporarily renders the player window in memory. Only a narrow strip around the progress bar is read back. Pointer proximity and the left mouse button affect the sampling rate. This feature does not capture the desktop or other windows, save or upload images or pointer data, or sample a minimized or hidden player window.
+
 应用在本机读取 Windows 媒体会话信息。自动配色、控制栏对比度和玻璃背景对窗口后方小区域取样。音量反馈读取播放器音量峰值，不录麦克风。固定锁定时使用鼠标钩子处理右键解锁。退出程序后停止。
 
 设置、错误日志与缓存位于 `%LOCALAPPDATA%\VerseGlide`。自动歌词缓存在 songs 子目录，正常写入时按 200 个文件和 8 MiB 清理。退出后可单独删除 songs。手动歌词位于「歌词」子目录和用户音乐目录。开发诊断可能输出曲名、路径和渲染画面，提交反馈前请脱敏。

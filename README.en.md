@@ -48,7 +48,9 @@ Choose **Yes** at first launch for automatic lyric lookup. **No** uses local fil
 
 ## Players and lyrics
 
-**No lyrics with NetEase Cloud Music?** Enable SMTC under Settings → System in the player. This shares playback metadata with Windows and compatible apps. When the timeline is missing, VerseGlide checks the latest local playback record in read-only mode. If it matches the current song, the app uses its duration and estimates progress from the start time, accounting for pauses. Seeking, changing speed or joining mid-song can cause drift. Timing resets with the next track.
+**No lyrics with NetEase Cloud Music?** Turn on SMTC in the player under Settings → System to share playback metadata with Windows and compatible apps. If the player omits its position, VerseGlide checks the latest local playback record in read-only mode. When the track matches, it uses the progress bar in the main NetEase window to follow seeks while playing or paused.
+
+Tested in the standard library and lyrics views of NetEase Cloud Music 3.1.44 for Windows. When the player is minimized, hidden in the tray or uses an unrecognized layout, VerseGlide keeps time from its last known position, freezes on pause and checks again when the window returns. The bar updates in one-second steps. Playback speed, custom skins and other versions may affect accuracy. See [Privacy](PRIVACY.md).
 
 Windows media sessions provide track metadata, playback position and supported controls. Recognized IDs include Spotify desktop and Store, Apple Music, NetEase Cloud Music, QQ Music, TIDAL, Deezer, Amazon Music and Qobuz. Availability depends on each player's Windows integration. Recognition tests do not establish compatibility with every client build. Browser and unknown sessions stay local.
 

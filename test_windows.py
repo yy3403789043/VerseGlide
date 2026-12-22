@@ -31,9 +31,13 @@ def run():
             assert '本地文件 · 逐字' in log and 'active 2/2' in log
             if bundled:
                 runtime, = state.glob('runtime-*')
-                for f in ('pythonw.exe','SessionHost.exe','Pillow-LICENSE.txt','LICENSE.txt','LICENSE','ticker.py'):
+                for f in ('pythonw.exe','SessionHost.exe','Pillow-LICENSE.txt','LICENSE.txt','LICENSE','ticker.py','netease.py','netease_bar.py'):
                     assert (runtime/f).stat().st_size
                 assert not (runtime/'local-zh.json').exists()
+                # Catch missing dependencies in the standalone build.
+                code = 'import netease_bar as nb; assert nb.locate([0]*10000, 400, 1) is None'
+                subprocess.run([str(runtime/'pythonw.exe'),'-I','-B','-c',code],
+                               cwd=temp,env=env,timeout=10,check=True)
             print('Windows session, native renderer, last line OK')
         finally:
             if fake.poll() is None:fake.terminate()
