@@ -132,6 +132,8 @@ const wchar_t* tr(const wchar_t* key){
   {L"外观", L"外觀", L"Style", L"外観", L"스타일", L"Estilo", L"Estilo"},
   {L"播放源", L"播放源", L"Sources", L"再生元", L"소스", L"Fuentes", L"Fontes"},
   {L"更多", L"更多", L"More", L"その他", L"더 보기", L"Más", L"Mais"},
+  {L"重启", L"重新啟動", L"Restart", L"再起動", L"다시 시작", L"Reiniciar", L"Reiniciar"},
+  {L"重启失败，当前程序仍在运行。", L"無法重新啟動，目前的程式仍在執行。", L"Restart failed. VerseGlide is still running.", L"再起動できませんでした。アプリは引き続き実行中です。", L"다시 시작하지 못했습니다. 앱은 계속 실행 중입니다.", L"No se pudo reiniciar. VerseGlide sigue en ejecución.", L"Não foi possível reiniciar. O VerseGlide continua em execução."},
   {L"退出软件", L"退出軟體", L"Quit", L"終了", L"종료", L"Salir", L"Sair"},
   {L"无法启用右键解锁。歌词仍可操作。", L"無法啟用右鍵解鎖。歌詞仍可操作。", L"Right-click unlock is unavailable. Lyrics remain interactive.", L"右クリック解除を有効にできません。歌詞は操作できます。", L"우클릭 잠금 해제를 사용할 수 없습니다. 가사는 조작할 수 있습니다.", L"No se puede desbloquear con clic derecho. La letra sigue activa.", L"Não é possível destravar com o botão direito. A letra continua interativa."},
   {L"设置面板初始化失败。", L"設定面板初始化失敗。", L"Could not open settings.", L"設定を開けません。", L"설정을 열 수 없습니다.", L"No se pudieron abrir los ajustes.", L"Não foi possível abrir as configurações."},

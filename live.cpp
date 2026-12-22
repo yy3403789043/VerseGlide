@@ -546,6 +546,18 @@ DWORD WINAPI sample(void*){
 // The drag anchor belongs to the lyrics. The transient controls may flip sides
 // without changing that anchor, the desktop background sample, or mouse capture.
 #include "interaction.h"
+// Start the replacement first. A launch failure leaves the current overlay usable.
+static bool launchReplacement(){
+ wchar_t exe[2048],args[2112];
+ DWORD n=GetModuleFileNameW(nullptr,exe,2048);
+ if(!n||n>=2048)return false;
+ swprintf(args,2112,L"\"%ls\" --restart-from %lu",exe,GetCurrentProcessId());
+ STARTUPINFOW si={};si.cb=sizeof(si);
+ PROCESS_INFORMATION pi={};
+ if(!CreateProcessW(exe,args,nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&pi))return false;
+ CloseHandle(pi.hThread);CloseHandle(pi.hProcess);
+ return true;
+}
 #include "settings.h"
 LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==shellReady&&tray.hWnd){Shell_NotifyIcon(NIM_ADD,&tray);return 0;}
@@ -600,6 +612,16 @@ int main(int argc,char**argv){
  bool compare=argc>1&&!strcmp(argv[1],"--compare");bool audit=compare||(argc>1&&!strcmp(argv[1],"--audit"));
  SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
  if(audit)logFile=fopen("live.log","w");
+ // Wait for the previous tray icon, hotkey and singleton to be released.
+ if(argc==3&&!strcmp(argv[1],"--restart-from")){
+  DWORD pid=strtoul(argv[2],nullptr,10);
+  HANDLE old=OpenProcess(SYNCHRONIZE,FALSE,pid);
+  if(old){
+   DWORD result=WaitForSingleObject(old,15000);
+   CloseHandle(old);
+   if(result!=WAIT_OBJECT_0)return 1;
+  }
+ }
  HANDLE one=CreateMutexW(0,FALSE,L"Local\\VerseGlideLive11");if(GetLastError()==ERROR_ALREADY_EXISTS){
   if(!audit&&argc==1){
    HWND active=FindWindowW(L"VerseGlideLive11",NULL);

@@ -9,7 +9,7 @@ constexpr float PW=376,PH=556;
 constexpr int White=0xffffff,Accent=0x98d7ff,Blue=0x348eed,Red=0xff9e9d;
 enum {Close=1,Lock,Show,Lang,Motion,Size,NormalSize,CenterWindow,Restore,Confirm,Cancel,Exit,Local,Earlier,Later,Zero,
       Strength,Blur,Alpha,Frost,BackDefault,InkWheel,TintWheel,R,G,B,Done,Revert,Quick,Backup,Spacing,Netease,Amll,Folder,
-      Tab=40,Align=50,Width=60,Font=70,Back=80,Ink=90,Tint=110,Mode=130,ChooseLanguage=140,Language=150,ChooseUI=180,UIChoice=190};
+      Tab=40,Align=50,Width=60,Font=70,Back=80,Ink=90,Tint=110,Mode=130,ChooseLanguage=140,Language=150,ChooseUI=180,UIChoice=190,Restart=200};
 struct Hit{int code;float x,y,w,h;bool slider;};
 static Hit targets[72];int count=0;
 static int tab=0,hovered=0,pressedKey=0,dialog=0,custom=0,oldColor,oldAuto;
@@ -341,10 +341,15 @@ void draw(){
   choice(94,Tab,tab,tabs,4,30,316);
   if(tab==0)layoutPage();else if(tab==1)stylePage();else if(tab==2)playerPage();else morePage();
   line(34,489,342,489);
-  bool over=target(Exit,250,495,99,39);
-  mark(L"\xE7E8",266,514,over?Red:White,13);
-  text(UiLang::tr(L"退出软件"),277,514,70,13,500,over?Red:White,over?1:.78f,1);
-  pillButton(ChooseUI,UiLang::tr(L"界面语言 · Language"),33,514,200);
+  pillButton(ChooseUI,UiLang::tr(L"界面语言 · Language"),30,514,139);
+  bool restartHover=target(Restart,174,495,92,39);
+  if(restartHover)rect(174,498,92,32,16,White,.10f);
+  mark(L"\xE72C",188,514,restartHover?Accent:White,13);
+  text(UiLang::tr(L"重启"),199,514,65,13,550,restartHover?Accent:White,restartHover?1:.87f,1);
+  bool over=target(Exit,270,495,80,39);
+  if(over)rect(270,498,80,32,16,Red,.10f);
+  mark(L"\xE7E8",282,514,over?Red:White,13);
+  text(UiLang::tr(L"退出软件"),292,514,58,13,500,over?Red:White,over?1:.78f,1);
  }
  rt->EndDraw();
  if(pop){
@@ -394,6 +399,13 @@ bool changeUI(int value){
 }
 void action(int k){
  if(k==Close){dismiss();return;}
+ if(k==Restart){
+  if(!run)return;
+  dismiss();
+  if(launchReplacement())run=false;
+  else MessageBoxW(win,UiLang::tr(L"重启失败，当前程序仍在运行。"),L"VerseGlide",MB_ICONWARNING);
+  return;
+ }
  if(k==Exit){run=false;dismiss();return;}
  if(k==CenterWindow){lyricsOn=true;home();savePrefs();dismiss();return;}
  if(k==Lock){

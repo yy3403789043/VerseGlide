@@ -1,5 +1,10 @@
 # 版本记录
 
+## 0.1.4 · Windows 11 x64
+
+- 右键托盘图标，点击面板底部的「重启」，可保留设置重新连接播放器。锁定歌词时也可使用。
+- Right-click the tray icon and choose **Restart** to reconnect without changing your settings. This also works while the overlay is locked.
+
 ## 0.1.3 · Windows 11 x64
 
 - 识别嵌套在样式标签内的 TTML 逐字时间、毫秒时间和仅在字词上标注时间的行。逐行歌词保留原有时间轴。

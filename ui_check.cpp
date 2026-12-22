@@ -9,6 +9,11 @@ static int pages=0;
 static void checkPage(){
  using namespace Sheet;
  draw();++pages;
+ if(!dialog&&!custom&&!unlockHere){
+  assert(find(100,514).code==ChooseUI);
+  assert(find(220,514).code==Restart);
+  assert(find(310,514).code==Exit);
+ }
  assert(count>0&&count<72);
  for(int j=0;j<count;j++){
   auto b=targets[j];
