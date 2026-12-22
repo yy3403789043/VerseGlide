@@ -4,7 +4,15 @@
 
 A floating lyrics overlay for Windows 11 x64. Follow playback across compatible desktop players, highlight timed words, keep the final line visible, and reveal playback controls on hover. The settings interface is in Simplified Chinese.
 
-## Build and run
+## Download
+
+[Download VerseGlide.exe for Windows 11 x64](https://github.com/yy3403789043/VerseGlide/releases/latest/download/VerseGlide.exe) · [Release notes and checksums](https://github.com/yy3403789043/VerseGlide/releases/latest)
+
+Run the EXE directly. No Python installation is required. On first launch it extracts components under %LOCALAPPDATA%\VerseGlide and asks whether to enable online lyrics. Use the tray menu to exit before updating. The executable is unsigned.
+
+## Build from source
+
+Append -Bundle to the build command below to embed the runtime.
 
 Install 64-bit Python 3.13 and verify that `python` points to it. Extract the source and open PowerShell in the project directory. Review the script before running it.
 

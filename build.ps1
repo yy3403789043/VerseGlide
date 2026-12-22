@@ -1,4 +1,4 @@
-﻿param([string]$zig="zig",[switch]$Tests)
+﻿param([string]$zig="zig",[switch]$Tests,[switch]$Bundle)
 $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
 if(!(Test-Path '.\.venv\Scripts\python.exe')){
@@ -23,5 +23,14 @@ if($Tests){
 }
 & $py -B icon.py
 if($LASTEXITCODE){throw 'icon'}
-& $zig cc -O2 -s -fno-exceptions -fno-rtti live.cpp icon.rc "-Wl,/subsystem:windows" -o VerseGlide.exe -ldcomp -ld3d11 -ldxgi -ld3dcompiler_47 -lshell32 -lgdi32 -luser32 -lole32 -luuid -ld2d1 -ldwrite -lcomdlg32
+$extra=@()
+$resources="icon.rc"
+if($Bundle){
+ $resources="bundle.rc"
+ & $py -B -X utf8 package.py
+ if($LASTEXITCODE){throw "runtime"}
+ $extra=@('-DBUNDLED','-lcabinet','-lbcrypt')
+}
+& $zig cc @extra -O2 -s -fno-exceptions -fno-rtti live.cpp $resources "-Wl,/subsystem:windows" -o VerseGlide.exe -ldcomp -ld3d11 -ldxgi -ld3dcompiler_47 -lshell32 -lgdi32 -luser32 -lole32 -luuid -ld2d1 -ldwrite -lcomdlg32
 if($LASTEXITCODE){throw "build"}
+if($Bundle -and (Get-Item VerseGlide.exe).Length -le (Get-Item runtime.bin).Length){throw "Missing embedded runtime"}

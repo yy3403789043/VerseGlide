@@ -1,0 +1,2 @@
+#include "icon.rc"
+102 RCDATA "runtime.bin"

@@ -241,11 +241,19 @@ void startBridge(){
  if(!linkData)fail(E_FAIL,"shared memory");
  sendStyle();
 }
+#ifdef BUNDLED
+#include "runtime.h"
+#endif
 static void launchBridge(double now){
  wchar_t root[2048]={},cmd[4096],exe[2048];
+#ifdef BUNDLED
+ if(!ensureRuntime(root)){retryBridge(now,ERROR_INVALID_DATA,true);return;}
+ swprintf(exe,2048,L"%ls\\pythonw.exe",root);
+#else
  GetModuleFileNameW(NULL,root,2048);
  *wcsrchr(root,L'\\')=0;
  swprintf(exe,2048,L"%ls\\.venv\\Scripts\\pythonw.exe",root);
+#endif
  swprintf(cmd,4096,L"\"%ls\" -I -B -X utf8 \"%ls\\bridge.py\" %lu",exe,root,GetCurrentProcessId());
  STARTUPINFOW st={};st.cb=sizeof(st);PROCESS_INFORMATION pi={};
  if(!CreateProcessW(exe,cmd,0,0,FALSE,CREATE_NO_WINDOW,0,root,&st,&pi)){
@@ -618,11 +626,18 @@ int main(int argc,char**argv){
   if(argc>1&&!strcmp(argv[1],"--migrate"))return restorePrefs()?0:1;
   if(!restorePrefs()){defaults();savePrefs();}
  }else resize(GetSystemMetrics(SM_CXSCREEN)*.0198f,true);
+#ifdef BUNDLED
+ wchar_t runtime[2048];
+ if(!ensureRuntime(runtime)){
+  MessageBoxW(win,L"无法展开运行组件，请检查本地磁盘空间和文件夹写入权限。",L"VerseGlide",MB_ICONERROR);return 2;
+ }
+#else
  wchar_t pythonPath[2048]={};GetModuleFileNameW(NULL,pythonPath,1900);
  *wcsrchr(pythonPath,L'\\')=0;wcscat(pythonPath,L"\\.venv\\Scripts\\pythonw.exe");
  if(GetFileAttributesW(pythonPath)==INVALID_FILE_ATTRIBUTES){
   MessageBoxW(win,L"请在项目目录运行 build.ps1 完成安装。",L"VerseGlide",MB_ICONERROR);return 2;
  }
+#endif
  if(!audit){
   wchar_t choice[2048];ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\VerseGlide\\network-choice.flag",choice,2048);
   if(GetFileAttributesW(choice)==INVALID_FILE_ATTRIBUTES){

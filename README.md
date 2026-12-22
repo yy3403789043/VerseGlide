@@ -4,9 +4,17 @@
 
 让歌词浮在正在使用的窗口上。播放音乐时，词漾通过 Windows 媒体会话跟踪进度，自动匹配带时间戳的歌词。鼠标移入显示控制栏，移开后只留歌词。
 
-**Windows 11 x64 · 源码版 0.1.0 · 中文界面**
+**Windows 11 x64 · 0.1.0 · 中文界面**
 
-## 快速开始
+## 下载使用
+
+[下载 VerseGlide.exe（Windows 11 x64）](https://github.com/yy3403789043/VerseGlide/releases/latest/download/VerseGlide.exe) · [版本说明和校验值](https://github.com/yy3403789043/VerseGlide/releases/latest)
+
+双击运行，无需安装 Python 或编译器。首次运行会在 %LOCALAPPDATA%\VerseGlide 展开组件，并询问是否自动联网查词。播放音乐后显示歌词，右键托盘图标可打开设置或退出。更新时先退出旧版。程序暂未签名。
+
+## 从源码构建
+
+需要生成独立 EXE 时，在下方构建命令末尾加上 -Bundle。
 
 安装 [Python 3.13 x64](https://www.python.org/downloads/windows/)，确保终端的 `python --version` 显示 3.13。下载并解压源码 ZIP，在含有 build.ps1 的目录打开 PowerShell。检查脚本后执行以下命令。
 
@@ -54,7 +62,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 |找回窗口|托盘右键 → 移回主屏，检查播放器是否有会话|
 |播放控制|悬停显示控制栏，点击进度条跳转，在音量图标上滚动调整音量。依赖播放器支持|
 |同步和外观|「更多」可按 0.1 秒校时。「外观」可设置配色、背景和模糊度。前奏提示、末句保留按歌词时间轴工作|
-|缺词|检查时长、来源开关、网络和歌曲版本。索引需要更新时执行 `.\.venv\Scripts\python.exe update_index.py`，再重启|
-|卸载|从托盘退出并移除项目目录。个人数据在 `%LOCALAPPDATA%\VerseGlide`，清理前备份自己的歌词|
+|缺词|检查时长、来源开关、网络和歌曲版本。单文件版更新索引请下载新版 EXE。源码版可执行 `.\.venv\Scripts\python.exe update_index.py`，再重启|
+|卸载|从托盘退出并删除 EXE 或源码版项目目录。个人数据在 `%LOCALAPPDATA%\VerseGlide`，清理前备份自己的歌词|
 
 本项目独立开发，与 Apple、Spotify 及其他平台无隶属、赞助或认证关系。请勿上传未经授权的歌词、录音、字体、账号或缓存。

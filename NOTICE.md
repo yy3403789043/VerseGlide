@@ -13,9 +13,9 @@
 
 |组件|用途与许可入口|
 |---|---|
-|[CPython](https://docs.python.org/3/license.html)|用户安装的解释器，PSF 许可及附带声明|
+|[CPython](https://docs.python.org/3/license.html)|单文件版内含精简运行时，PSF 许可及附带声明|
 |[Pillow](https://github.com/python-pillow/Pillow/blob/main/LICENSE)|字体栅格化和图标生成，适用其自身许可和原生依赖声明|
 |[Zig](https://github.com/ziglang/zig/blob/master/LICENSE)|C++ 编译器，通过 ziglang 安装。编译器及随附支持库各有许可|
 |Windows|系统 C# 编译器、媒体会话、Core Audio、Direct3D、DirectWrite 和本机字体。参见[系统字体说明](https://learn.microsoft.com/en-us/typography/fonts/font-faq)|
 
-源码仓库不分发第三方软件包、商业歌词或字体文件。若另行发布可执行程序，请核实实际包含的运行时、编译器支持库和依赖的许可并附上所需声明。
+单文件版包含 CPython 3.13 运行组件、Pillow 部分模块及其原生依赖、构建时可用的 AMLL 元数据索引。首次运行后可在 %LOCALAPPDATA%\VerseGlide 下 runtime- 开头的目录中查看 Components.txt、LICENSE.txt 和 Pillow-LICENSE.txt。项目许可见 LICENSE。

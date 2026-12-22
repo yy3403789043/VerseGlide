@@ -1,5 +1,6 @@
 """Integration test with an isolated, silent Windows media session. Build with -Tests."""
 import os
+import sys
 import shutil
 import subprocess
 import tempfile
@@ -15,13 +16,24 @@ def run():
         (state / 'offline.flag').touch()
         (state / 'player13.txt').write_text('=TrialPlayer.exe','utf-16-le')
         shutil.copyfile('examples/Lantern - Window.lrc',folder / 'Test Performer - Test Track.lrc')
+        exe = Path('VerseGlide.exe').resolve()
+        env = dict(os.environ,LOCALAPPDATA=temp)
+        bundled = '--bundle' in sys.argv
+        if bundled:
+            exe = Path(shutil.copyfile(exe,root / '独立版.exe'))
+            env['PATH'] = os.path.join(os.environ['SystemRoot'],'System32')
         fake = subprocess.Popen([str(Path('TrialPlayer.exe').resolve())],creationflags=subprocess.CREATE_NO_WINDOW)
         try:
             time.sleep(.7)
-            subprocess.run([str(Path('VerseGlide.exe').resolve()),'--audit'],env=dict(os.environ,LOCALAPPDATA=temp),
+            subprocess.run([str(exe),'--audit'],env=env,
                            cwd=temp,check=True,timeout=15)
             log = (root/'live.log').read_text('utf8')
             assert '本地文件 · 逐字' in log and 'active 2/2' in log
+            if bundled:
+                runtime, = state.glob('runtime-*')
+                for f in ('pythonw.exe','SessionHost.exe','Pillow-LICENSE.txt','LICENSE.txt','LICENSE','ticker.py'):
+                    assert (runtime/f).stat().st_size
+                assert not (runtime/'local-zh.json').exists()
             print('Windows session, native renderer, last line OK')
         finally:
             if fake.poll() is None:fake.terminate()
