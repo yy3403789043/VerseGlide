@@ -7,6 +7,8 @@ class PlaybackClock:
   self.apple=apple
   self.resume_until=-1;self.t=None;self.y=0.;self.raw=None;self.stamp=None;self.active=False
   self.bounds=deque(maxlen=100)
+  self.candidate=None
+  self.from_zero=False
   self.bad=None;self.quantized=True;self.reason='start';self.latency=0.
  def at(self,t):
   return self.y+(t-self.t if self.active and self.t is not None else 0)
@@ -26,7 +28,49 @@ class PlaybackClock:
   unit=1000. if self.quantized else 0.
   lower=pos+unit*.86+age;upper=pos+unit*1.95+age
   midpoint=(lower+upper)/2
-  if not playing or not running:self.bad=None
+  if not playing or not running or not self.quantized or pos==0:
+   self.candidate=None
+   self.from_zero=playing and pos==0
+   self.bad=None
+  # A repeated integer position can be a publication glitch. Keep the
+  # committed clock and its phase bounds untouched until a distinct sample
+  # either returns to the old phase or corroborates the new one.
+  if (playing and running and self.quantized and pos>0 and previous is not None
+      and t>=self.resume_until and self.bad is None):
+   error=midpoint-predict
+   pending=self.candidate
+   if pending and stamp<=pending[0]+1 and pos==pending[1]:
+    self.reason='duplicate'
+    return predict
+   self.candidate=None
+   delta=stamp-old
+   if pending and 0<stamp-pending[0]<2400 and abs(error-pending[2])<=260:
+    if stamp-pending[0]<550:
+     self.candidate=pending
+     self.reason='confirming'
+     return predict
+    # On a mid-song join the prior phase is uncertain. A confirmed
+    # quantization wrap refines that interval instead of discarding it.
+    if pending[5]:
+     self.bounds.append((pending[3],pending[4]))
+    else:
+     self.bounds.clear()
+     self.from_zero=False
+     self.bounds.append((pending[3],pending[4]))
+     self.bounds.append((lower-t,upper-t))
+     self.t=t;self.y=max(0.,predict+(error+pending[2])*.5)
+     self.latency=self.y-pos-age;self.reason='confirmed'
+     return self.y
+   if (pending is None and 650<=delta<=1650 and pos>=previous
+       and abs((pos-previous)-delta)>620 and 625<abs(error)<1650):
+    # Normal integer wrap (a 2s increment between 1s reports) can
+    # sharply narrow a coarse join estimate. Preserve that information.
+    wrap=bool(not self.from_zero and self.bounds and pos>previous and
+        lower-t<=min(v[1] for v in self.bounds)+90 and
+        upper-t>=max(v[0] for v in self.bounds)-90)
+    self.candidate=(stamp,pos,error,lower-t,upper-t,wrap)
+    self.reason='confirming'
+    return predict
   if not playing:
    if previous is None or not self.quantized or abs(predict-pos)>2100 or (not running and pos!=previous):out=pos
    elif running and stamp>old and age<300:out=self.at(max(self.t,stamp))
@@ -38,7 +82,7 @@ class PlaybackClock:
    # A state transition can arrive before its timeline. Do not add a
    # publishing interval again when resuming from a known paused position.
    self.resume_until=t+1150
-   out=predict if abs(predict-pos)<2100 else pos
+   out=predict if self.quantized and abs(predict-pos)<2100 else pos
    if stamp>old and age<300:out+=age
    self.bounds.clear();self.reason='resume'
   elif not self.quantized:
@@ -63,7 +107,7 @@ class PlaybackClock:
     if stamp-old>1700 and error<0 and pos>=previous and self.bad is None:
      self.bad=(t,pos);out=predict;self.reason='late'
     else:
-     self.bounds.clear();self.bad=None;out=midpoint;self.reason='seek'
+     self.bounds.clear();self.bad=None;self.from_zero=False;out=midpoint;self.reason='seek'
    else:
     self.bad=None
     # Late reports after a gap are weak evidence of a phase change.

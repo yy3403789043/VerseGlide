@@ -677,7 +677,14 @@ int main(int argc,char**argv){
   double truth=clockPos+rate*fmax(0.,now-clockAt);
   double step=now-last;last=now;
   if(!rate||lastRate==0||fabs(ms+step-truth)>280)ms=truth;
-  else {ms+=step;ms+=(truth-ms)*(1-exp(-step/125.));}
+  else {
+   // Keep small phase corrections monotonic, even after a late report.
+   // A confirmed large discontinuity is handled above in a single frame.
+   const double error=truth-(ms+step);
+   const double tau=fabs(error)>85.?60.:125.;
+   const double adjust=error*(1-exp(-step/tau));
+   ms+=step+fmax(-.80*step,fmin(1.50*step,adjust));
+  }
   playTime=duration?fmin(ms,duration):ms;
   double visual=playTime+offsetMs;
   bool show=duration>0;
