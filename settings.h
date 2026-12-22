@@ -9,7 +9,7 @@ constexpr float PW=376,PH=556;
 constexpr int White=0xffffff,Accent=0x98d7ff,Blue=0x348eed,Red=0xff9e9d;
 enum {Close=1,Lock,Show,Lang,Motion,Size,NormalSize,CenterWindow,Restore,Confirm,Cancel,Exit,Local,Earlier,Later,Zero,
       Strength,Blur,Alpha,Frost,BackDefault,InkWheel,TintWheel,R,G,B,Done,Revert,Quick,Backup,Spacing,Netease,Amll,Folder,
-      Tab=40,Align=50,Width=60,Font=70,Back=80,Ink=90,Tint=110,Mode=130,ChooseLanguage=140,Language=150};
+      Tab=40,Align=50,Width=60,Font=70,Back=80,Ink=90,Tint=110,Mode=130,ChooseLanguage=140,Language=150,ChooseUI=180,UIChoice=190};
 struct Hit{int code;float x,y,w,h;bool slider;};
 static Hit targets[72];int count=0;
 static int tab=0,hovered=0,pressedKey=0,dialog=0,custom=0,oldColor,oldAuto;
@@ -78,9 +78,38 @@ void line(float x,float y,float x2,float y2,int c=White,float a=.13f,float w=1){
  rt->DrawLine(Point2F(x,y),Point2F(x2,y2),color(c,a),w);
 }
 void text(const wchar_t* label,float x,float y,float w,float size=14,int weight=500,int c=White,float a=.95f,int align=0,const wchar_t* family=L"Microsoft YaHei UI"){
+ if(!wcscmp(family,L"Microsoft YaHei UI")){
+  switch(UiLang::current){
+  case UiLang::Hant:family=L"Microsoft JhengHei UI";break;
+  case UiLang::Japanese:family=L"Yu Gothic UI";break;
+  case UiLang::Korean:family=L"Malgun Gothic";break;
+  case UiLang::Hans:break;
+  default:family=L"Segoe UI";
+  }
+ }
  IDWriteTextFormat* fmt=nullptr;
  if(FAILED(textFactory->CreateTextFormat(family,nullptr,(DWRITE_FONT_WEIGHT)weight,DWRITE_FONT_STYLE_NORMAL,
-       DWRITE_FONT_STRETCH_NORMAL,size,L"zh-CN",&fmt)))return;
+       DWRITE_FONT_STRETCH_NORMAL,size,UiLang::locales[UiLang::current],&fmt)))return;
+ // Measure in logical units so hover, selection and DPI never change hit boxes.
+ IDWriteTextLayout* measured=nullptr;
+ if(*label&&SUCCEEDED(textFactory->CreateTextLayout(label,(UINT32)wcslen(label),fmt,4096,48,&measured))){
+  DWRITE_TEXT_METRICS m={};measured->GetMetrics(&m);measured->Release();
+  if(m.width>w-4&&size>11){
+   float fitted=fmaxf(11,size*(w-4)/m.width);
+   IDWriteTextFormat* small=nullptr;
+   if(SUCCEEDED(textFactory->CreateTextFormat(family,nullptr,(DWRITE_FONT_WEIGHT)weight,DWRITE_FONT_STYLE_NORMAL,
+       DWRITE_FONT_STRETCH_NORMAL,fitted,UiLang::locales[UiLang::current],&small))){
+    fmt->Release();fmt=small;
+   }
+  }
+#ifdef VG_UI_CHECK
+  if(m.width*fmt->GetFontSize()/size>w-.5f){
+   char msg[512]={};WideCharToMultiByte(CP_UTF8,0,label,-1,msg,512,NULL,NULL);
+   fprintf(stderr,"Overflow %d %.1f/%.1f %s\n",UiLang::current,m.width*fmt->GetFontSize()/size,w,msg);
+   ++overflowCount;
+  }
+#endif
+ }
  fmt->SetTextAlignment(align==1?DWRITE_TEXT_ALIGNMENT_CENTER:align==2?DWRITE_TEXT_ALIGNMENT_TRAILING:DWRITE_TEXT_ALIGNMENT_LEADING);
  fmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);fmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
  DWRITE_TRIMMING trim={DWRITE_TRIMMING_GRANULARITY_CHARACTER};IDWriteInlineObject* ell=nullptr;
@@ -135,7 +164,7 @@ void slider(int id,const wchar_t* label,float y,int val,int lo=0,int hi=100,int 
  wchar_t v[30];swprintf(v,30,percent?L"%d%%":L"%d",val);text(v,288,y,54,13,500,White,.82f,2);
 }
 void palette(float y,bool fg){
- text(fg?L"歌词颜色":L"背景颜色",34,y,76,13);
+ text(fg?UiLang::tr(L"歌词颜色"):UiLang::tr(L"背景颜色"),34,y,76,13);
  int c=fg?look.ink:look.tint,first=fg?Ink:Tint;
  bool any=false;
  for(int j=0;j<8;j++){
@@ -184,94 +213,105 @@ void dismissIcon(){
 void heading(){
  float heights[]={11,23,16,28,12};
  for(int j=0;j<5;j++)rect(33+5*j,46-heights[j]/2,3.25f,heights[j],1.6f,0xb4dfff,.99f);
- text(L"词漾  VerseGlide",64,storageOK?45:38,132,15,700,White,.97f,0,L"Microsoft YaHei UI");
- if(!storageOK)text(L"未保存",66,57,63,12,500,Red);
+ text(UiLang::tr(L"词漾  VerseGlide"),64,storageOK?45:38,132,15,700,White,.97f,0,L"Microsoft YaHei UI");
+ if(!storageOK)text(UiLang::tr(L"未保存"),66,57,63,12,500,Red);
  if(fixedLock&&unlockHere){dismissIcon();return;}
  bool hi=target(Lock,199,26,109,40);
  rect(199,30,109,32,16,0xc1e0ff,hi?.25f:.135f);
  mark(fixedLock?L"\xE785":L"\xE72E",219,46,0xc4e5ff,14);
- text(fixedLock?L"解除锁定":L"锁定歌词",232,46,70,13,600,0xc4e5ff,1,1);dismissIcon();
+ text(fixedLock?UiLang::tr(L"解除锁定"):UiLang::tr(L"锁定歌词"),232,46,70,13,600,0xc4e5ff,1,1);dismissIcon();
 }
 void layoutPage(){
- sw(Show,L"显示歌词",141,lyricsOn);
+ sw(Show,UiLang::tr(L"显示歌词"),141,lyricsOn);
  bool hi=target(ChooseLanguage,25,164,265,40);
- text(L"译文语言",34,184,110);
+ text(UiLang::tr(L"译文语言"),34,184,110);
  rect(167,169,117,30,15,White,hi?.19f:.095f);
  text(languages[targetLanguage],171,184,89,13,600,Accent,1,1);
  mark(L"\xE70D",265,185,Accent,10);
- sw(Lang,L"",184,bilingual,294);sw(Motion,L"歌词动效",227,look.motion);
+ sw(Lang,L"",184,bilingual,294);sw(Motion,UiLang::tr(L"歌词动效"),227,look.motion);
  line(34,252,342,252);
- const wchar_t* alignment[]={L"自动",L"靠左",L"居中",L"靠右"};
- const wchar_t* widths[]={L"紧凑",L"标准",L"宽松"};
- text(L"对齐方式",34,281,82);choice(281,Align,look.align,alignment,4);
- text(L"每行宽度",34,326,82);choice(326,Width,2-look.width,widths,3);
- slider(Size,L"整体大小",371,int(unit/defaultUnit()*100+.5f),int(1800/defaultUnit()+.5f),int(16400/defaultUnit()+.5f));
- pillButton(NormalSize,L"恢复默认大小",33,419,150);
- pillButton(CenterWindow,L"移回主屏",193,419,150);
- slider(Spacing,L"歌词行距",458,lineSpace,80,145);
+ const wchar_t* alignment[]={UiLang::tr(L"自动"),UiLang::tr(L"靠左"),UiLang::tr(L"居中"),UiLang::tr(L"靠右")};
+ const wchar_t* widths[]={UiLang::tr(L"紧凑"),UiLang::tr(L"标准"),UiLang::tr(L"宽松")};
+ text(UiLang::tr(L"对齐方式"),34,281,82);choice(281,Align,look.align,alignment,4);
+ text(UiLang::tr(L"每行宽度"),34,326,82);choice(326,Width,2-look.width,widths,3);
+ slider(Size,UiLang::tr(L"整体大小"),371,int(unit/defaultUnit()*100+.5f),int(1800/defaultUnit()+.5f),int(16400/defaultUnit()+.5f));
+ pillButton(NormalSize,UiLang::tr(L"恢复默认大小"),33,419,150);
+ pillButton(CenterWindow,UiLang::tr(L"移回主屏"),193,419,150);
+ slider(Spacing,UiLang::tr(L"歌词行距"),458,lineSpace,80,145);
 }
 void stylePage(){
- const wchar_t* faces[]={L"经典",L"轻盈",L"宋体",L"粗黑"};
- const wchar_t* backs[]={L"透明",L"玻璃",L"纯色"};
- text(L"字体",34,143,76);choice(143,Font,look.face,faces,4,108,235);
- palette(186,true);slider(Strength,L"歌词不透明度",226,look.strength,25);
- slider(Blur,L"上下句虚化",265,look.blur);
+ const wchar_t* faces[]={UiLang::tr(L"经典"),UiLang::tr(L"轻盈"),UiLang::tr(L"宋体"),UiLang::tr(L"粗黑")};
+ const wchar_t* backs[]={UiLang::tr(L"透明"),UiLang::tr(L"玻璃"),UiLang::tr(L"纯色")};
+ text(UiLang::tr(L"字体"),34,143,73);choice(143,Font,look.face,faces,4,108,235);
+ palette(186,true);slider(Strength,UiLang::tr(L"歌词不透明度"),226,look.strength,25);
+ slider(Blur,UiLang::tr(L"上下句虚化"),265,look.blur);
  line(34,289,342,289);
- text(L"背景",34,317,76);choice(317,Back,look.surface,backs,3,108,235);
+ text(UiLang::tr(L"背景"),34,317,73);choice(317,Back,look.surface,backs,3,108,235);
  if(look.surface){
-  palette(357,false);slider(Alpha,L"背景不透明度",396,look.alpha);
-  if(look.surface==1)slider(Frost,L"磨砂强度",434,look.frost);
+  palette(357,false);slider(Alpha,UiLang::tr(L"背景不透明度"),396,look.alpha);
+  if(look.surface==1)slider(Frost,UiLang::tr(L"磨砂强度"),434,look.frost);
  }else{
-  text(L"仅显示歌词，不添加背景",33,374,310,13,400,White,.6f,1);
-  text(L"颜色 A 随屏幕明暗切换",33,400,310,12,400,White,.56f,1);
+  text(UiLang::tr(L"仅显示歌词，不添加背景"),33,374,310,13,400,White,.6f,1);
+  text(UiLang::tr(L"颜色 A 随屏幕明暗切换"),33,400,310,12,400,White,.56f,1);
  }
  if(target(BackDefault,110,454,156,30))rect(110,454,156,30,15);
- text(L"恢复默认背景",110,469,156,13,550,Accent,1,1);
+ text(UiLang::tr(L"恢复默认背景"),110,469,156,13,550,Accent,1,1);
 }
 void playerPage(){
- text(L"当前播放器",34,142,105,14,600);
- text(playerID[0]?playerLabel:L"等待播放",137,142,205,14,600,Accent,1,2);
- const wchar_t* modes[]={L"自动",L"仅苹果",L"跟随系统",L"固定当前"};
+ text(UiLang::tr(L"当前播放器"),34,142,105,14,600);
+ text(playerID[0]?UiLang::tr(playerLabel):UiLang::tr(L"等待播放"),137,142,205,14,600,Accent,1,2);
+ const wchar_t* modes[]={UiLang::tr(L"自动"),UiLang::tr(L"仅苹果"),UiLang::tr(L"跟随系统"),UiLang::tr(L"固定当前")};
  choice(181,Mode,playerMode(),modes,4,33,310);
- const wchar_t* tips[]={L"优先正在播放的音乐，同时播放时苹果优先",L"仅连接 Apple Music",L"优先正在播放的系统媒体会话",L"仅连接选定的播放器，切歌时继续跟随"};
+ const wchar_t* tips[]={UiLang::tr(L"优先正在播放的音乐，同时播放时苹果优先"),UiLang::tr(L"仅连接 Apple Music"),UiLang::tr(L"优先正在播放的系统媒体会话"),UiLang::tr(L"仅连接选定的播放器，切歌时继续跟随")};
  text(tips[playerMode()],34,216,308,12,400,White,.63f);
  line(34,236,342,236);
  bool on=!offline();
- sw(Local,L"仅用本机缓存",261,!on);
- sw(Amll,L"AMLL 逐字歌词",303,on&&GetFileAttributesW(amllPath)==INVALID_FILE_ATTRIBUTES);
- sw(Netease,L"网易云音乐补充歌词",345,on&&GetFileAttributesW(ncmPath)==INVALID_FILE_ATTRIBUTES);
- sw(Backup,L"LRCLIB 同步歌词",387,on&&!backupDisabled());
- pillButton(Folder,L"打开本地歌词文件夹",33,432,310);
- text(L"按「歌手 - 歌名」命名，支持 TTML、YRC、LRC",26,466,324,12,400,White,.62f,1);
+ sw(Local,UiLang::tr(L"仅用本机缓存"),261,!on);
+ sw(Amll,UiLang::tr(L"AMLL 逐字歌词"),303,on&&GetFileAttributesW(amllPath)==INVALID_FILE_ATTRIBUTES);
+ sw(Netease,UiLang::tr(L"网易云音乐补充歌词"),345,on&&GetFileAttributesW(ncmPath)==INVALID_FILE_ATTRIBUTES);
+ sw(Backup,UiLang::tr(L"LRCLIB 同步歌词"),387,on&&!backupDisabled());
+ pillButton(Folder,UiLang::tr(L"打开本地歌词文件夹"),33,432,310);
+ text(UiLang::tr(L"按「歌手 - 歌名」命名，支持 TTML、YRC、LRC"),26,466,324,12,400,White,.62f,1);
 }
 void morePage(){
  wchar_t s[640];
- text(L"歌词时间",34,143,118);
+ text(UiLang::tr(L"歌词时间"),34,143,118);
  swprintf(s,640,L"%+d ms",offsetMs);text(s,156,143,186,14,650,Accent,1,2);
- pillButton(Earlier,L"提前 0.1 秒",33,181,105);pillButton(Zero,L"归零",145,181,86);pillButton(Later,L"延后 0.1 秒",238,181,105);
+ pillButton(Earlier,UiLang::tr(L"提前 0.1 秒"),33,181,105);pillButton(Zero,UiLang::tr(L"归零"),145,181,86);pillButton(Later,UiLang::tr(L"延后 0.1 秒"),238,181,105);
  line(34,212,342,212);
- text(L"当前歌词",34,237,308,14,650,Accent);
+ text(UiLang::tr(L"当前歌词"),34,237,308,14,650,Accent);
  DWORD queries=0;unsigned long long bytes=0;
  if(linkData){memcpy(&queries,linkData+72,4);memcpy(&bytes,linkData+76,8);}
- swprintf(s,640,L"本次联网查询 %lu 次    ·    响应正文 %.1f KiB",queries,bytes/1024.);
+ swprintf(s,640,UiLang::tr(L"本次联网查询 %lu 次    ·    响应正文 %.1f KiB"),queries,bytes/1024.);
  text(s,34,361,309,12,400,White,.65f);
  line(34,336,342,336);
  wcscpy(s,statusText);wchar_t* split=wcsstr(s,L" | ");if(split)*split=0;
+ wchar_t* checking=wcsstr(s,L"核对本机歌词 · ");
+ if(checking&&!split){split=wcsstr(s,L" · ");*split=0;}
  wchar_t* id=wcsstr(s,L" · ID ");if(id)*id=0;
- text(split?split+3:L"歌词来源",34,266,308,14,600);
- text(s,34,292,308,12,400,White,.68f);
+ text(split?split+3:UiLang::tr(L"歌词来源"),34,266,308,14,600);
+ text(UiLang::status(s),34,292,308,12,400,White,.68f);
  if(id)text(id+3,34,314,308,12,400,White,.63f);
- if(!fixedLock)pillButton(Quick,locked?L"关闭临时穿透":L"临时穿透   Ctrl + Alt + L",33,409,310);
- pillButton(Restore,L"恢复全部默认设置",33,455,310,Red);
+ if(!fixedLock)pillButton(Quick,locked?UiLang::tr(L"关闭临时穿透"):UiLang::tr(L"临时穿透   Ctrl + Alt + L"),33,409,310);
+ pillButton(Restore,UiLang::tr(L"恢复全部默认设置"),33,455,310,Red);
 }
 void draw(){
  if(!rt)return;count=0;rt->BeginDraw();rt->SetTransform(Matrix3x2F::Scale(factor,factor));
  rt->Clear(ColorF(0,0.f));shell();heading();
  if(fixedLock&&unlockHere){
-  pillButton(Lock,L"解除锁定",32,96,312,White,true);
+  pillButton(Lock,UiLang::tr(L"解除锁定"),32,96,312,White,true);
+ }else if(dialog==ChooseUI){
+  text(UiLang::tr(L"界面语言"),34,107,308,19,700);
+  text(UiLang::tr(L"不影响歌词原文或译文语言"),34,139,308,12,400,White,.72f);
+  for(int i=0;i<UiLang::Count;i++){
+   const wchar_t* name=i?UiLang::names[i]:UiLang::tr(L"跟随 Windows");
+   pillButton(UIChoice+i,name,32+160*(i%2),205+58*(i/2),152,White,UiLang::pref==i);
+  }
+  if(!UiLang::pref)text(UiLang::names[UiLang::current],32,434,312,14,600,Accent,1,1);
+  pillButton(Cancel,UiLang::tr(L"返回"),32,496,312);
  }else if(dialog==ChooseLanguage){
-  text(L"译文目标语言",34,101,308,19,700);
-  text(L"原词保留原字形，简繁中文不重复显示",34,131,308,12,400,White,.72f);
+  text(UiLang::tr(L"译文目标语言"),34,101,308,19,700);
+  text(UiLang::tr(L"原词保留原字形，简繁中文不重复显示"),34,131,308,12,400,White,.72f);
   for(int i=0;i<languageCount;i++){
    float x=32+160*(i%2),y=178+44*(i/2);
    bool sel=i==targetLanguage,hi=target(Language+i,x,y-19,152,38);
@@ -279,32 +319,32 @@ void draw(){
    text(languages[i],x+14,y,108,14,sel?650:500);
    if(sel)mark(L"\xE73E",x+131,y,White,13);
   }
-  text(L"只用已有译文，缺译的行保留原词",30,447,316,12,400,White,.66f,1);
-  pillButton(Cancel,L"返回",32,496,312);
+  text(UiLang::tr(L"只用已有译文，缺译的行保留原词"),30,447,316,12,400,White,.66f,1);
+  pillButton(Cancel,UiLang::tr(L"返回"),32,496,312);
  }else if(dialog){
   circle(188,164,34,Red,.12f);mark(L"\xE7BA",188,164,Red,31);
-  text(L"恢复全部默认设置？",30,240,316,19,700,White,1,1);
-  text(L"将重置位置、大小、外观和同步偏移，",25,288,326,14,400,White,.79f,1);
-  text(L"联网总开关不变，各歌词源恢复默认。",25,314,326,14,400,White,.79f,1);
-  pillButton(Cancel,L"取消",33,405,150);pillButton(Confirm,L"确认恢复",193,405,150,Red);
+  text(UiLang::tr(L"恢复全部默认设置？"),30,240,316,19,700,White,1,1);
+  text(UiLang::tr(L"将重置布局、语言、外观和同步偏移，"),25,288,326,14,400,White,.79f,1);
+  text(UiLang::tr(L"联网总开关不变，各歌词源恢复默认。"),25,314,326,14,400,White,.79f,1);
+  pillButton(Cancel,UiLang::tr(L"取消"),33,405,150);pillButton(Confirm,UiLang::tr(L"确认恢复"),193,405,150,Red);
  }else if(custom){
   int c=custom==InkWheel?look.ink:look.tint;
-  text(custom==InkWheel?L"歌词颜色":L"背景颜色",34,106,308,18,600);
+  text(custom==InkWheel?UiLang::tr(L"歌词颜色"):UiLang::tr(L"背景颜色"),34,106,308,18,600);
   rect(34,139,308,82,20,c,1);rect(34,139,308,82,20,White,.21f,1);
   wchar_t s[32];swprintf(s,32,L"#%06X",c);text(s,34,246,308,15,500,White,.87f,1);
-  slider(R,L"红色",297,c>>16,0,255,0xff999e,false);
-  slider(G,L"绿色",343,(c>>8)&255,0,255,0x83efac,false);
-  slider(B,L"蓝色",389,c&255,0,255,0x8dcfff,false);
-  pillButton(Revert,L"取消",33,472,150);pillButton(Done,L"完成",193,472,150,White,true);
+  slider(R,UiLang::tr(L"红色"),297,c>>16,0,255,0xff999e,false);
+  slider(G,UiLang::tr(L"绿色"),343,(c>>8)&255,0,255,0x83efac,false);
+  slider(B,UiLang::tr(L"蓝色"),389,c&255,0,255,0x8dcfff,false);
+  pillButton(Revert,UiLang::tr(L"取消"),33,472,150);pillButton(Done,UiLang::tr(L"完成"),193,472,150,White,true);
  }else{
-  const wchar_t* tabs[]={L"歌词",L"外观",L"播放源",L"更多"};
+  const wchar_t* tabs[]={UiLang::tr(L"歌词"),UiLang::tr(L"外观"),UiLang::tr(L"播放源"),UiLang::tr(L"更多")};
   choice(94,Tab,tab,tabs,4,30,316);
   if(tab==0)layoutPage();else if(tab==1)stylePage();else if(tab==2)playerPage();else morePage();
   line(34,489,342,489);
   bool over=target(Exit,250,495,99,39);
   mark(L"\xE7E8",266,514,over?Red:White,13);
-  text(L"退出软件",277,514,70,13,500,over?Red:White,over?1:.78f,1);
-  text(tab==1?L"调整后即时预览":tab>=2?L"VerseGlide  ·  0.1.1":(fixedLock?L"已锁定 · 点击顶部解除":L"滚轮也可调节大小"),34,514,208,12,400,White,.58f);
+  text(UiLang::tr(L"退出软件"),277,514,70,13,500,over?Red:White,over?1:.78f,1);
+  pillButton(ChooseUI,UiLang::tr(L"界面语言 · Language"),33,514,200);
  }
  rt->EndDraw();
  if(pop){
@@ -342,6 +382,16 @@ void slide(Hit b,float x){
  }
  changed=true;geometry++;draw();
 }
+bool changeUI(int value){
+ if(!UiLang::save(value)){storageOK=false;return false;}
+ if(win)SetWindowTextW(win,UiLang::tr(L"词漾 · VerseGlide"));
+ if(pop)SetWindowTextW(pop,UiLang::tr(L"词漾 · VerseGlide · 设置"));
+ if(tray.hWnd){
+  wcscpy(tray.szTip,UiLang::tr(L"词漾 · VerseGlide · 右键打开设置与解锁"));
+  Shell_NotifyIconW(NIM_MODIFY,&tray);
+ }
+ return true;
+}
 void action(int k){
  if(k==Close){dismiss();return;}
  if(k==Exit){run=false;dismiss();return;}
@@ -353,7 +403,11 @@ void action(int k){
  }
  if(k==Quick){toggle();dismiss();return;}
  if(k>=Tab&&k<Tab+4){tab=k-Tab;hovered=0;draw();return;}
- if(k==ChooseLanguage){dialog=k;hovered=0;draw();return;}
+ if(k>=UIChoice&&k<UIChoice+UiLang::Count){
+  if(changeUI(k-UIChoice))dialog=0;
+  hovered=0;draw();return;
+ }
+ if(k==ChooseUI||k==ChooseLanguage){dialog=k;hovered=0;draw();return;}
  if(k>=Language&&k<Language+languageCount){
   targetLanguage=k-Language;dialog=0;hovered=0;sendStyle();geometry++;savePrefs();draw();return;
  }
@@ -361,7 +415,7 @@ void action(int k){
  if(k==InkWheel||k==TintWheel){custom=k;oldAuto=look.autoColor;oldColor=k==InkWheel?look.ink:look.tint;draw();return;}
  if(k==Confirm){
   look=Appearance{};lineSpace=100;targetLanguage=0;bilingual=lyricsOn=true;offsetMs=0;setLock(false,false);
-  bool netOK=setFlag(lrPath,false)&&setFlag(ncmPath,false)&&setFlag(amllPath,false)&&setMode(0);if(linkData)linkData[108]++;defaults();sendStyle();tab=0;dialog=0;
+  bool netOK=setFlag(lrPath,false)&&setFlag(ncmPath,false)&&setFlag(amllPath,false)&&setMode(0);netOK=changeUI(0)&&netOK;if(linkData)linkData[108]++;defaults();sendStyle();tab=0;dialog=0;
   if(!netOK){savePrefs();storageOK=false;draw();return;}
  }else if(k==Revert)restoreColor();
  else if(k==Done){if(custom==InkWheel)look.autoColor=0;custom=0;}
@@ -453,14 +507,14 @@ void show(bool atLyrics){
  factor=fminf(GetDpiForWindow(win)/96.f,fminf((area.bottom-area.top)/height,(area.right-area.left)/PW));
  X=(int)fmax(area.left,fmin(area.right-PW*factor,pt.x-32*factor));
  Y=(int)fmax(area.top,fmin(area.bottom-height*factor,pt.y-26*factor));
- if(!init()){freeResources();MessageBox(win,L"设置面板初始化失败。",L"VerseGlide",MB_ICONWARNING);return;}
+ if(!init()){freeResources();MessageBox(win,UiLang::tr(L"设置面板初始化失败。"),L"VerseGlide",MB_ICONWARNING);return;}
  WNDCLASSW wc={};wc.hInstance=GetModuleHandle(NULL);wc.lpszClassName=L"VerseGlideSheet11";wc.lpfnWndProc=proc;
  wc.hCursor=LoadCursor(NULL,IDC_ARROW);RegisterClassW(&wc);
  DWORD style=WS_EX_LAYERED|WS_EX_TOPMOST;
 #ifndef CX_INPUT_CHECK
  style|=WS_EX_TOOLWINDOW;
 #endif
- pop=CreateWindowExW(style,wc.lpszClassName,L"词漾 · VerseGlide · 设置",
+ pop=CreateWindowExW(style,wc.lpszClassName,UiLang::tr(L"词漾 · VerseGlide · 设置"),
        WS_POPUP,X,Y,bw,bh,NULL,NULL,wc.hInstance,NULL);
  if(!pop){freeResources();return;}
  settingsOpen=true;InterlockedExchange(&canUnlock,0);geometry++;opacity=0;leaveAt=0;region(false);

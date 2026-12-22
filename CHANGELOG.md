@@ -1,5 +1,12 @@
 # 版本记录
 
+## 0.1.2 · Windows 11 x64
+
+- 界面支持简体中文、繁體中文、English、日本語、한국어、Español 和 Português。默认跟随 Windows，可在设置底部单独切换，不改变歌词译文偏好。
+- 设置面板按文字实际宽度排版，增加语言切换、偏好保存和多档缩放测试。
+- Seven interface languages with Windows detection, an English fallback and a persistent manual override. Lyrics and translation preferences remain independent.
+- Settings now measure labels before drawing. Automated tests cover switching, persistence and layout at four scales.
+
 ## 0.1.1 · Windows 11 x64
 
 - 优先使用当前播放器专用目录中的同步歌词。网易云音乐优先匹配已启用的同平台来源。可用的逐行原词不会再被其他来源的逐字版覆盖。

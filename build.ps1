@@ -34,3 +34,10 @@ if($Bundle){
 & $zig cc @extra -O2 -s -fno-exceptions -fno-rtti live.cpp $resources "-Wl,/subsystem:windows" -o VerseGlide.exe -ldcomp -ld3d11 -ldxgi -ld3dcompiler_47 -lshell32 -lgdi32 -luser32 -lole32 -luuid -ld2d1 -ldwrite -lcomdlg32
 if($LASTEXITCODE){throw "build"}
 if($Bundle -and (Get-Item VerseGlide.exe).Length -le (Get-Item runtime.bin).Length){throw "Missing embedded runtime"}
+
+if($Tests){
+ & $zig cc -O2 -UNDEBUG -s -fno-exceptions -fno-rtti ui_check.cpp -o ui_check.exe -ldcomp -ld3d11 -ldxgi -ld3dcompiler_47 -lshell32 -lgdi32 -luser32 -lole32 -luuid -ld2d1 -ldwrite -lcomdlg32
+ if($LASTEXITCODE){throw "UI test build"}
+ & .\ui_check.exe
+ if($LASTEXITCODE){throw "UI language and layout tests"}
+}

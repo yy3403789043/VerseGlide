@@ -1,7 +1,7 @@
 101 ICON "verseglide.ico"
 1 VERSIONINFO
-FILEVERSION 0,1,1,0
-PRODUCTVERSION 0,1,1,0
+FILEVERSION 0,1,2,0
+PRODUCTVERSION 0,1,2,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -11,8 +11,8 @@ BEGIN
   BEGIN
    VALUE "FileDescription", "VerseGlide"
    VALUE "ProductName", "VerseGlide"
-   VALUE "FileVersion", "0.1.1.0"
-   VALUE "ProductVersion", "0.1.1.0"
+   VALUE "FileVersion", "0.1.2.0"
+   VALUE "ProductVersion", "0.1.2.0"
    VALUE "OriginalFilename", "VerseGlide.exe"
    VALUE "InternalName", "VerseGlide"
   END

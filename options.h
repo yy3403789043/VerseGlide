@@ -6,7 +6,7 @@ struct Appearance {
 };
 Appearance look;
 int targetLanguage=0;
-constexpr const wchar_t* languages[]={L"简体中文",L"繁体中文",L"英语",L"日语",L"韩语",L"法语",L"德语",L"西班牙语",L"葡萄牙语",L"意大利语",L"俄语",L"越南语"};
+constexpr const wchar_t* languages[]={L"简体中文",L"繁體中文",L"English",L"日本語",L"한국어",L"Français",L"Deutsch",L"Español",L"Português",L"Italiano",L"Русский",L"Tiếng Việt"};
 constexpr int languageCount=sizeof(languages)/sizeof(languages[0]);
 bool validLook(const Appearance& a){
  return unsigned(a.width)<3&&unsigned(a.face)<4&&unsigned(a.align)<4&&

@@ -8,8 +8,8 @@
 
 ![桌面悬浮歌词演示 · Drag and resize the lyrics, open settings, change the color and lock the overlay](docs/images/desktop.gif)
 
-*词漾原生渲染，使用模拟桌面、指针和原创歌词。程序界面为简体中文。*<br>
-*Rendered with VerseGlide using a simulated desktop, pointer and original lyrics. The app interface is in Simplified Chinese.*
+*词漾原生渲染，使用模拟桌面、指针和原创歌词。*<br>
+*Rendered with VerseGlide using a simulated desktop, pointer and original lyrics.*
 
 ## 跟着音乐逐字点亮 · Word-by-word sync
 
@@ -30,6 +30,14 @@ Lyrics follow the player as you pause, resume or seek. Word timestamps enable an
 Right-click the lyrics or tray icon to open settings. Choose a transparent, frosted or solid background. Adjust type, spacing, alignment and motion. Choose from 12 translation languages when translations are available.
 
 ![歌词布局、透明与磨砂背景 · Layout, transparency and frosted glass](docs/images/settings.png)
+
+**界面语言**默认跟随 Windows 显示语言，未支持的语言回退到英语。右键托盘图标，点击设置底部的 **界面语言 · Language**，即可切换并记住选择。歌词原文和译文目标语言保持不变。
+
+**App language** follows the Windows display language and falls back to English. Right-click the tray icon and select **Language** at the bottom of settings. Changes apply immediately and persist after restart. This leaves the original lyrics and translation language unchanged.
+
+简体中文 · 繁體中文 · English · 日本語 · 한국어 · Español · Português
+
+![界面语言、英语设置和西语播放源 · Language picker, English settings and Spanish sources](docs/images/languages.png)
 
 ## 悬停控制播放 · Hover to control playback
 
@@ -52,15 +60,15 @@ Lock the overlay to let clicks and scrolling reach the app underneath. Right-cli
 <details>
 <summary>快速上手 / Quick start · 繁體中文 · 日本語 · 한국어 · Español · Português</summary>
 
-**繁體中文**　下載並執行 VerseGlide.exe，無須安裝。首次啟動時選「是」可啟用線上歌詞。拖曳歌詞移動位置，拉動邊角調整大小。按滑鼠右鍵開啟設定，選「锁定歌词」即可鎖定。介面為簡體中文。
+**繁體中文**　下載並執行 VerseGlide.exe，無須安裝。首次啟動時選「是」可啟用線上歌詞。拖曳歌詞移動位置，拉動邊角調整大小。按滑鼠右鍵開啟設定，選「鎖定歌詞」即可鎖定。介面預設跟隨 Windows，可在設定底部選擇「介面語言」。
 
-**日本語**　VerseGlide.exe をダウンロードして起動します。インストールは不要です。初回に「是」を選ぶとオンラインで歌詞を検索できます。歌詞をドラッグして移動し、角をドラッグしてサイズを変更します。右クリックして「锁定歌词」を選ぶと位置を固定できます。画面表示は簡体字中国語です。
+**日本語**　VerseGlide.exe をダウンロードして起動します。インストールは不要です。初回に「はい」を選ぶとオンラインで歌詞を検索できます。歌詞をドラッグして移動し、角をドラッグしてサイズを変更します。右クリックして「ロック」を選ぶと位置を固定できます。表示言語は Windows に合わせて選択され、設定下部の「表示言語」で変更できます。
 
-**한국어**　VerseGlide.exe를 내려받아 바로 실행하세요. 처음 실행할 때 ‘是’를 선택하면 온라인 가사 검색을 사용합니다. 가사를 드래그해 옮기고 모서리를 끌어 크기를 조절하세요. 마우스 오른쪽 버튼을 눌러 ‘锁定歌词’를 선택하면 위치가 고정됩니다. 화면은 중국어 간체로 표시됩니다.
+**한국어**　VerseGlide.exe를 내려받아 바로 실행하세요. 처음 실행할 때 ‘예’를 선택하면 온라인 가사 검색을 사용합니다. 가사를 드래그해 옮기고 모서리를 끌어 크기를 조절하세요. 마우스 오른쪽 버튼을 눌러 ‘잠금’을 선택하면 위치가 고정됩니다. 기본 언어는 Windows를 따르며 설정 하단의 ‘언어’에서 변경할 수 있습니다.
 
-**Español**　Descarga y ejecuta VerseGlide.exe sin instalarlo. Elige «是» al iniciar para buscar letras en línea. Arrastra la letra para moverla o una esquina para cambiar el tamaño. Haz clic derecho y selecciona «锁定歌词» para fijarla. La interfaz está en chino simplificado.
+**Español**　Descarga y ejecuta VerseGlide.exe sin instalarlo. Elige «Sí» al iniciar para buscar letras en línea. Arrastra la letra para moverla o una esquina para cambiar el tamaño. Haz clic derecho y selecciona «Bloquear» para fijarla. El idioma sigue a Windows. Puedes cambiarlo en «Idioma», al pie de los ajustes.
 
-**Português**　Baixe e execute o VerseGlide.exe sem instalar. Na primeira vez, escolha “是” para buscar letras online. Arraste a letra para movê-la ou um canto para ajustar o tamanho. Clique com o botão direito e escolha “锁定歌词” para fixá-la. A interface está em chinês simplificado.
+**Português**　Baixe e execute o VerseGlide.exe sem instalar. Na primeira vez, escolha “Sim” para buscar letras online. Arraste a letra para movê-la ou um canto para ajustar o tamanho. Clique com o botão direito e escolha “Travar” para fixá-la. O idioma segue o Windows. Altere em “Idioma” na parte inferior das configurações.
 
 </details>
 

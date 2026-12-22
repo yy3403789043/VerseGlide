@@ -6,7 +6,7 @@
 
 ![桌面悬浮歌词演示 · Drag and resize the lyrics, open settings, change the color and lock the overlay](docs/images/desktop.gif)
 
-*Rendered with VerseGlide using a simulated desktop, pointer and original lyrics. The app interface is in Simplified Chinese.*
+*Rendered with VerseGlide using a simulated desktop, pointer and original lyrics.*
 
 ## 跟着音乐逐字点亮 · Word-by-word sync
 
@@ -21,6 +21,12 @@ Lyrics follow the player as you pause, resume or seek. Word timestamps enable an
 Right-click the lyrics or tray icon to open settings. Choose a transparent, frosted or solid background. Adjust type, spacing, alignment and motion. Choose from 12 translation languages when translations are available.
 
 ![歌词布局、透明与磨砂背景 · Layout, transparency and frosted glass](docs/images/settings.png)
+
+**App language** follows the Windows display language and falls back to English. Right-click the tray icon and select **Language** at the bottom of settings. Changes apply immediately and persist after restart. This leaves the original lyrics and translation language unchanged.
+
+简体中文 · 繁體中文 · English · 日本語 · 한국어 · Español · Português
+
+![界面语言、英语设置和西语播放源 · Language picker, English settings and Spanish sources](docs/images/languages.png)
 
 ## 悬停控制播放 · Hover to control playback
 
@@ -38,7 +44,7 @@ Lock the overlay to let clicks and scrolling reach the app underneath. Right-cli
 
 Run the EXE directly. No Python installation is required. On first launch it extracts components under %LOCALAPPDATA%\VerseGlide and asks whether to enable online lyrics. Use the tray menu to exit before updating. The executable is unsigned.
 
-Choose **Yes** at first launch for automatic lyric lookup. **No** uses local files and cached results only. Right-click the tray icon and open 播放源 (Sources) to change this later. Ctrl + Alt + L toggles temporary click-through. Right-click the tray icon to unlock or recover the overlay.
+Choose **Yes** at first launch for automatic lyric lookup. **No** uses local files and cached results only. Right-click the tray icon and open **Sources** to change this later. Ctrl + Alt + L toggles temporary click-through. Right-click the tray icon to unlock or recover the overlay.
 
 ## Players and lyrics
 

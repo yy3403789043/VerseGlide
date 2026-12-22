@@ -33,6 +33,7 @@ float S(float v){v=sat(v);return v*v*(3-2*v);}
 float soft(float v){v=sat(v);return v*v*v*(10+v*(-15+v*6));}
 float gauss(float v){return expf(-v*v*.5f);}
 int W,H;float unit=76,black=0;HWND win;bool run=true,paused=false,locked=false,bench=false,exporting=false,drag=false;
+#include "ui_language.h"
 #include "options.h"
 POINT grip;HANDLE stopEvent;volatile LONG light=0,box=800,lum=0;
 NOTIFYICONDATA tray={};UINT shellReady=RegisterWindowMessageW(L"TaskbarCreated");FILE* logFile;
@@ -232,7 +233,7 @@ static void retryBridge(double now,DWORD code,bool launchError){
  if(launchError&&delay<10000)delay=10000;
  nextLaunch=now+delay;recovering=true;
  bridgeDiagnostic(launchError?"start":"exit",code,delay);
- swprintf(statusText,512,launchError?L"助手启动失败 · 自动重试中 (%08lX)":L"播放连接已中断 · 正在自动重连 (%08lX)",code);
+ swprintf(statusText,512,launchError?UiLang::tr(L"助手启动失败 · 自动重试中 (%08lX)"):UiLang::tr(L"播放连接已中断 · 正在自动重连 (%08lX)"),code);
 }
 void startBridge(){
  wchar_t name[64];swprintf(name,64,L"Local\\VerseGlideLive%lu",GetCurrentProcessId());
@@ -608,7 +609,7 @@ int main(int argc,char**argv){
  }
  HINSTANCE instance=GetModuleHandle(NULL);
  WNDCLASS wc={};wc.hInstance=instance;wc.lpszClassName=L"VerseGlideLive11";wc.hCursor=LoadCursor(0,IDC_ARROW);wc.lpfnWndProc=wnd;wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(101));RegisterClass(&wc);
- win=CreateWindowEx(WS_EX_NOREDIRECTIONBITMAP|WS_EX_TOPMOST|WS_EX_TOOLWINDOW, wc.lpszClassName,L"词漾 · VerseGlide",WS_POPUP,0,0,300,100,0,0,instance,0);
+ win=CreateWindowEx(WS_EX_NOREDIRECTIONBITMAP|WS_EX_TOPMOST|WS_EX_TOOLWINDOW, wc.lpszClassName,UiLang::tr(L"词漾 · VerseGlide"),WS_POPUP,0,0,300,100,0,0,instance,0);
  if(argc>1&&(!strcmp(argv[1],"--save-test")||!strcmp(argv[1],"--read-test"))){
   preparePrefs(true);defaults();
   if(!strcmp(argv[1],"--save-test")){
@@ -622,33 +623,33 @@ int main(int argc,char**argv){
   return 0;
  }
  if(!audit){
-  preparePrefs(false);
+  preparePrefs(false);UiLang::load();SetWindowTextW(win,UiLang::tr(L"词漾 · VerseGlide"));
   if(argc>1&&!strcmp(argv[1],"--migrate"))return restorePrefs()?0:1;
   if(!restorePrefs()){defaults();savePrefs();}
  }else resize(GetSystemMetrics(SM_CXSCREEN)*.0198f,true);
 #ifdef BUNDLED
  wchar_t runtime[2048];
  if(!ensureRuntime(runtime)){
-  MessageBoxW(win,L"无法展开运行组件，请检查本地磁盘空间和文件夹写入权限。",L"VerseGlide",MB_ICONERROR);return 2;
+  MessageBoxW(win,UiLang::tr(L"无法展开运行组件，请检查本地磁盘空间和文件夹写入权限。"),L"VerseGlide",MB_ICONERROR);return 2;
  }
 #else
  wchar_t pythonPath[2048]={};GetModuleFileNameW(NULL,pythonPath,1900);
  *wcsrchr(pythonPath,L'\\')=0;wcscat(pythonPath,L"\\.venv\\Scripts\\pythonw.exe");
  if(GetFileAttributesW(pythonPath)==INVALID_FILE_ATTRIBUTES){
-  MessageBoxW(win,L"请在项目目录运行 build.ps1 完成安装。",L"VerseGlide",MB_ICONERROR);return 2;
+  MessageBoxW(win,UiLang::tr(L"请在项目目录运行 build.ps1 完成安装。"),L"VerseGlide",MB_ICONERROR);return 2;
  }
 #endif
  if(!audit){
   wchar_t choice[2048];ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\VerseGlide\\network-choice.flag",choice,2048);
   if(GetFileAttributesW(choice)==INVALID_FILE_ATTRIBUTES){
-   int answer=MessageBoxW(win,L"是否自动查找同步歌词？\n\n优先读取播放器专用歌词目录。网易云音乐播放时优先向网易云查询。缺词时可按文件编号从 GitHub 获取 AMLL 歌词，向网易云音乐发送歌名和歌手，向 LRCLIB 发送歌名、歌手、专辑和时长。\n\n不上传音频或歌词。可在「播放源」单独关闭。选「否」只用本机文件与缓存。",L"词漾 · VerseGlide",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION);
+   int answer=MessageBoxW(win,UiLang::tr(L"是否自动查找同步歌词？\n\n优先读取播放器专用歌词目录。网易云音乐播放时优先向网易云查询。缺词时可按文件编号从 GitHub 获取 AMLL 歌词，向网易云音乐发送歌名和歌手，向 LRCLIB 发送歌名、歌手、专辑和时长。\n\n不上传音频或歌词。可在「播放源」单独关闭。选「否」只用本机文件与缓存。"),UiLang::tr(L"词漾 · VerseGlide"),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION);
    if(!setOffline(answer!=IDYES)||!setFlag(choice,true))return 2;
   }
  }
  initGPU();startBridge();
  BOOL excluded=(compare||(audit&&argc>2&&!strcmp(argv[2],"layout")))?FALSE:SetWindowDisplayAffinity(win,0x11);if(compare){SetWindowPos(win,HWND_TOPMOST,1920,175,W,H,SWP_NOACTIVATE);toggle();}
  canSample=excluded!=FALSE;if(fixedLock)setLock(true,true);
- tray.cbSize=sizeof(tray);tray.hWnd=win;tray.uID=1;tray.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;tray.hIcon=(HICON)LoadImageW(instance,MAKEINTRESOURCEW(101),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED);if(!tray.hIcon)tray.hIcon=LoadIcon(NULL,IDI_APPLICATION);tray.uCallbackMessage=WM_APP+7;wcscpy(tray.szTip,L"词漾 · VerseGlide · 右键打开设置与解锁");Shell_NotifyIcon(NIM_ADD,&tray);
+ tray.cbSize=sizeof(tray);tray.hWnd=win;tray.uID=1;tray.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;tray.hIcon=(HICON)LoadImageW(instance,MAKEINTRESOURCEW(101),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED);if(!tray.hIcon)tray.hIcon=LoadIcon(NULL,IDI_APPLICATION);tray.uCallbackMessage=WM_APP+7;wcscpy(tray.szTip,UiLang::tr(L"词漾 · VerseGlide · 右键打开设置与解锁"));Shell_NotifyIcon(NIM_ADD,&tray);
  BOOL hk=RegisterHotKey(win,33,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,'L');
  stopEvent=CreateEvent(0,TRUE,FALSE,0);HANDLE worker=CreateThread(0,0,sample,0,0,0);HANDLE meterWorker=CreateThread(0,0,monitorMusic,0,0,0);
  SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_ABOVE_NORMAL); HANDLE clockTimer=CreateWaitableTimerExW(NULL,NULL,2,TIMER_ALL_ACCESS);double interval=6.25; DXGI_FRAME_STATISTICS prevStats={},basis={};

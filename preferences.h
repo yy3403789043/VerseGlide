@@ -26,6 +26,7 @@ void preparePrefs(bool test){
  if(test){wcscpy(prefsPath,L"check-geometry.bin");return;}
  ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\VerseGlide",prefsPath,2000);
  CreateDirectoryW(prefsPath,NULL);
+ swprintf(UiLang::path,2100,L"%ls\\ui-language.txt",prefsPath);
  swprintf(offlinePath,2048,L"%ls\\offline.flag",prefsPath);
  swprintf(priorPath,2048,L"%ls\\window-v7.bin",prefsPath);
  swprintf(lrPath,2048,L"%ls\\no-lrclib.flag",prefsPath);

@@ -125,7 +125,7 @@ void releaseHook(){
 void setLock(bool enabled,bool fixed){
  if(enabled&&fixed&&!hookThread){
   if(!installHook()){
-   MessageBoxW(win,L"无法启用右键解锁。歌词仍可操作。",L"VerseGlide",MB_ICONWARNING);
+   MessageBoxW(win,UiLang::tr(L"无法启用右键解锁。歌词仍可操作。"),L"VerseGlide",MB_ICONWARNING);
    enabled=fixed=false;
   }
  }
