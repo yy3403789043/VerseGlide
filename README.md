@@ -1,44 +1,70 @@
 # 词漾 · VerseGlide
 
-[English](README.en.md) · [隐私与联网](PRIVACY.md) · [参与开发](CONTRIBUTING.md) · [MIT](LICENSE)
+[**下载 / Download · Windows 11 x64**](https://github.com/yy3403789043/VerseGlide/releases/latest/download/VerseGlide.exe) · [English guide](README.en.md) · [更多语言 / More languages](#languages) · [Release notes](https://github.com/yy3403789043/VerseGlide/releases/latest) · [MIT](LICENSE)
 
-**桌面上只留歌词，鼠标照常工作。** 词漾是 Windows 上的全透明、无边框悬浮歌词。锁定后，直接点在歌词上也能操作下面的窗口。切换应用时，字色会跟着歌词后面的画面变化。
+**把歌词放在桌面上你喜欢的位置。** 词漾是 Windows 上的透明悬浮歌词。拖到屏幕任意一侧，拉动边角调整大小，右键换字体、颜色或锁定位置。
 
-自动识别 Apple Music、Spotify、网易云音乐、QQ 音乐等支持 Windows 媒体会话的播放器，带来 Apple Music 全屏歌词风格的逐字扫光与平滑滚动。
+**Floating lyrics for Windows, wherever you want them.** Drag the transparent overlay across your desktop, resize it from a corner, then right-click to change the font, pick a color or lock it in place.
 
-[**下载 Windows 11 x64 版**](https://github.com/yy3403789043/VerseGlide/releases/latest/download/VerseGlide.exe) · [查看版本说明](https://github.com/yy3403789043/VerseGlide/releases/latest) · 中文界面 · 单文件免安装
+![桌面悬浮歌词演示 · Drag and resize the lyrics, open settings, change the color and lock the overlay](docs/images/desktop.gif)
 
-![鼠标直接点在歌词上，下面的任务被勾选。清单切换到浅色后，白色歌词自动变黑](docs/images/work.gif)
+*词漾原生渲染，使用模拟桌面、指针和原创歌词。程序界面为简体中文。*<br>
+*Rendered with VerseGlide using a simulated desktop, pointer and original lyrics. The app interface is in Simplified Chinese.*
 
-**看清单右边的任务状态。** 鼠标两次点在歌词上，下方的「核对采访字幕」和「导出第一版剪辑」依次完成。切换清单主题时，桌面壁纸没有变化，歌词从白字切到了黑字。
+## 跟着音乐逐字点亮 · Word-by-word sync
 
-- **纯透明悬浮**　没有底板、边框或常驻按钮。网页、文档和时间线仍然看得见。
-- **锁定后鼠标穿透**　左键和滚轮交给下方窗口。移入不弹播放栏，拖动也不会挪走歌词。右键歌词或托盘图标可解除锁定。
-- **自动黑白切换**　根据歌词正下方的实际画面判断。深色和彩色背景优先白字，接近纯白时切为黑字。
+自动识别 Apple Music、Spotify、网易云音乐、QQ 音乐、TIDAL 等支持 Windows 媒体会话的播放器。借鉴 Apple Music 全屏歌词的动效，字词从左向右渐亮，长音轻抬发光，换行时上下句逐渐虚化。
 
-*动图使用本地测试清单和模拟点击。词漾负责渲染歌词，Windows 判断点击位置对应的窗口。*
+VerseGlide follows Apple Music, Spotify, NetEase Cloud Music, QQ Music, TIDAL and other players that support Windows media sessions. Inspired by Apple Music’s full-screen lyrics, highlights sweep across each word, held notes lift and glow, and surrounding lines soften as they scroll.
 
-## 设置与自定义
+![逐字扫光、长音和译文 · Timed highlights, held notes and bilingual scrolling](docs/images/lyrics.gif)
 
-右键歌词或托盘图标打开设置。在「歌词」调整大小、行距、对齐、译文和动效。在「外观」选择字体、字色与上下句虚化程度。**选择「透明」和颜色 A 即可自动切换黑白字**，也可以改用玻璃或纯色背景。
+暂停、继续或跳转时，歌词跟随播放器进度重新对齐。有逐字时间戳时按字高亮，只有逐行时间时保留原词、分句和时间轴。前奏和间奏有圆点提示，尾奏保留最后一句。
 
-![词漾设置实图，从左到右依次为歌词布局、透明背景和自动字色、玻璃背景与磨砂强度](docs/images/settings.png)
+Lyrics follow the player as you pause, resume or seek. Word timestamps enable animated highlights. Line-timed lyrics keep their original text and timing. Dots mark instrumental breaks, and the last line stays visible through the outro.
 
-*从左到右分别是歌词布局、锁定后的透明模式、可调背景不透明度和磨砂强度的玻璃模式。*
+## 外观与设置 · Customize your overlay
 
-## 歌词跟着歌声走
+右键歌词或托盘图标打开设置。选择全透明、磨砂玻璃或纯色背景，调整字体、行距、对齐和动效。支持 12 种译文目标语言，缺少现成译文时保留原文。
 
-![词漾逐字动图，英文歌词从左向右渐亮，长音轻抬发光，换行时译文一起滚动](docs/images/lyrics.gif)
+Right-click the lyrics or tray icon to open settings. Choose a transparent, frosted or solid background. Adjust type, spacing, alignment and motion. Choose from 12 translation languages when translations are available.
 
-- **逐字扫光和长音动效**　高亮沿着字母和汉字从左向右推进。长音轻轻抬起、放大、发光，换行时上下两句渐渐虚化，当前句滑入焦点。
-- **实时跟随播放进度**　暂停、继续或拖动进度条，歌词会根据播放器报时重新对齐。前奏有圆点提示，尾奏保留最后一句。
-- **跨播放器自动找词**　通过 Windows 媒体会话识别播放器。开启联网后，可从 AMLL、网易云音乐和 LRCLIB 补词。有逐字时间戳就逐字显示，只有逐行时间戳时按行渐亮。
+![歌词布局、透明与磨砂背景 · Layout, transparency and frosted glass](docs/images/settings.png)
 
-## 未锁定时，移入控制播放，移开只留歌词
+## 悬停控制播放 · Hover to control playback
 
-![中文逐字歌词和悬停控制栏，包含曲名、进度、音量、上一首、暂停和下一首](docs/images/controls.png)
+未锁定时，鼠标移入显示曲名、进度条和播放按钮，移开后只留歌词。可用操作取决于播放器。
 
-以上逐字动图与播放栏截图均由词漾渲染器使用原创示例歌词生成，渐变底色用于展示透明悬浮效果。播放控制与进度同步取决于客户端提供的 Windows 媒体会话。词漾为独立项目，与 Apple 无隶属关系。
+Hover over unlocked lyrics to reveal the track, timeline and playback buttons. Move away to hide the controls. Available actions depend on the player.
+
+![中文歌词和播放控制 · Chinese lyrics and playback controls](docs/images/controls.png)
+
+## 锁定穿透与自动字色 · Click-through and automatic contrast
+
+锁定后左键和滚轮穿透到下方窗口，移入不弹控制栏。右键歌词或托盘图标即可解锁。颜色选 A 时，词漾会根据歌词下方的应用画面自动调整，通常使用白字，接近纯白时切换为黑字。
+
+Lock the overlay to let clicks and scrolling reach the app underneath. Right-click the lyrics or tray icon to unlock. Select color **A** for white text on most backgrounds and black text over near-white windows.
+
+![模拟点击下方清单并切换明暗主题 · Simulated clicks on a checklist beneath the lyrics and a change of theme](docs/images/work.gif)
+
+<a id="languages"></a>
+
+<details>
+<summary>快速上手 / Quick start · 繁體中文 · 日本語 · 한국어 · Español · Português</summary>
+
+**繁體中文**　下載並執行 VerseGlide.exe，無須安裝。首次啟動時選「是」可啟用線上歌詞。拖曳歌詞移動位置，拉動邊角調整大小。按滑鼠右鍵開啟設定，選「锁定歌词」即可鎖定。介面為簡體中文。
+
+**日本語**　VerseGlide.exe をダウンロードして起動します。インストールは不要です。初回に「是」を選ぶとオンラインで歌詞を検索できます。歌詞をドラッグして移動し、角をドラッグしてサイズを変更します。右クリックして「锁定歌词」を選ぶと位置を固定できます。画面表示は簡体字中国語です。
+
+**한국어**　VerseGlide.exe를 내려받아 바로 실행하세요. 처음 실행할 때 ‘是’를 선택하면 온라인 가사 검색을 사용합니다. 가사를 드래그해 옮기고 모서리를 끌어 크기를 조절하세요. 마우스 오른쪽 버튼을 눌러 ‘锁定歌词’를 선택하면 위치가 고정됩니다. 화면은 중국어 간체로 표시됩니다.
+
+**Español**　Descarga y ejecuta VerseGlide.exe sin instalarlo. Elige «是» al iniciar para buscar letras en línea. Arrastra la letra para moverla o una esquina para cambiar el tamaño. Haz clic derecho y selecciona «锁定歌词» para fijarla. La interfaz está en chino simplificado.
+
+**Português**　Baixe e execute o VerseGlide.exe sem instalar. Na primeira vez, escolha “是” para buscar letras online. Arraste a letra para movê-la ou um canto para ajustar o tamanho. Clique com o botão direito e escolha “锁定歌词” para fixá-la. A interface está em chinês simplificado.
+
+</details>
+
+[隐私与联网 / Privacy](PRIVACY.md) · [参与开发 / Contributing](CONTRIBUTING.md) · [第三方说明 / Notices](NOTICE.md)
 
 ## 下载使用
 
