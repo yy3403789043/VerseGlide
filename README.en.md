@@ -2,20 +2,39 @@
 
 [中文](README.md) · [Privacy](PRIVACY.md) · [License](LICENSE)
 
-**Bring the feel of Apple Music’s full-screen lyrics to your Windows desktop.** VerseGlide follows the active player, from Apple Music and Spotify to NetEase Cloud Music and QQ Music, and floats lyrics above your work.
+**Lyrics float above your work. Clicks go straight through.** VerseGlide is a borderless Windows overlay with a fully transparent background. Lock the lyrics to keep working underneath them. The text switches between white and black as the window behind it changes.
+
+Follow Apple Music, Spotify, NetEase Cloud Music, QQ Music and other Windows media sessions with word-by-word highlights and smooth scrolling inspired by Apple Music’s full-screen lyrics.
 
 [**Download for Windows 11 x64**](https://github.com/yy3403789043/VerseGlide/releases/latest/download/VerseGlide.exe) · [Release notes](https://github.com/yy3403789043/VerseGlide/releases/latest) · Single EXE · Simplified Chinese interface
 
-![Word highlights sweep across letters, held notes glow and the translation scrolls with the next line](docs/images/lyrics.gif)
+![Clicks on top of the lyrics complete tasks in the window below. White text turns black when the task list switches to light mode.](docs/images/work.gif)
+
+**Watch the task status on the right.** Two clicks over the words check off two rows. Switching the task list to light mode changes the lyric color without changing the wallpaper.
+
+- **Fully transparent.** No frame, background panel or persistent buttons cover the window below.
+- **Click-through lock.** Left clicks and scrolling reach the app underneath. Hovering keeps controls hidden and dragging leaves the lyrics in place. Right-click the lyrics or tray icon to unlock.
+- **Automatic contrast.** VerseGlide samples the actual screen behind the lyrics. Text stays white on most backgrounds and turns black on near-white surfaces.
+
+*This demo uses a local test checklist and simulated clicks. VerseGlide renders the lyrics and Windows identifies the window at each click point.*
+
+## Settings and customization
+
+Right-click the lyrics or tray icon. In 歌词 (Lyrics), adjust size, spacing, alignment, translation and motion. In 外观 (Appearance), set the font, color and blur. Choose 透明 (Transparent) and color A for automatic contrast, or select glass or a solid fill.
+
+![Native settings showing layout, locked transparent mode with automatic color, and glass with opacity and frost sliders](docs/images/settings.png)
+
+*Left to right — lyric layout, locked transparent mode and adjustable frosted glass.*
 
 ## Follow each word
+
+![Word highlights sweep across letters, held notes glow and the translation scrolls with the next line](docs/images/lyrics.gif)
 
 - **Animated lyrics.** Highlights travel across individual letters and characters. Held notes lift, expand and glow as surrounding lines slide out of focus.
 - **Live playback sync.** The overlay checks the player’s timeline as you pause, resume or seek. Animated dots mark the intro and the last line stays visible through the outro.
 - **Automatic player detection.** With online lookup enabled, VerseGlide can find lyrics through AMLL, NetEase Cloud Music and LRCLIB. Tracks with word timestamps get animated highlights. Line-timed lyrics fade in one line at a time.
-- **Customize the overlay.** Choose a font, size, color, alignment, line spacing and motion. Keep the background transparent or adjust the opacity and blur of frosted glass. Lock the overlay for click-through.
 
-## Hover for playback controls
+## Hover for playback controls when unlocked
 
 ![Chinese lyrics above the track title, seek bar, volume and playback controls](docs/images/controls.png)
 
