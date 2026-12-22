@@ -8,8 +8,8 @@
 
 ![桌面悬浮歌词演示 · Drag and resize the lyrics, open settings, change the color and lock the overlay](docs/images/desktop.gif)
 
-*词漾原生渲染，使用模拟桌面、指针和原创歌词。*<br>
-*Rendered with VerseGlide using a simulated desktop, pointer and original lyrics.*
+*词漾 v0.1.2 中文界面原生渲染，使用模拟桌面、指针和原创歌词。小字为英文译文。*<br>
+*Rendered with VerseGlide v0.1.2 in Chinese using original lyrics, a simulated desktop and pointer. [See the English interface](README.en.md).*
 
 ## 跟着音乐逐字点亮 · Word-by-word sync
 
@@ -37,7 +37,7 @@ Right-click the lyrics or tray icon to open settings. Choose a transparent, fros
 
 简体中文 · 繁體中文 · English · 日本語 · 한국어 · Español · Português
 
-![界面语言、英语设置和西语播放源 · Language picker, English settings and Spanish sources](docs/images/languages.png)
+![界面语言、译文语言和播放源 · App language, translation language and sources](docs/images/languages.png)
 
 ## 悬停控制播放 · Hover to control playback
 

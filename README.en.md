@@ -1,44 +1,44 @@
 # VerseGlide · 词漾
 
-[**下载 / Download · Windows 11 x64**](https://github.com/yy3403789043/VerseGlide/releases/latest/download/VerseGlide.exe) · [中文](README.md) · [更多语言 / More languages](README.md#languages) · [Release notes](https://github.com/yy3403789043/VerseGlide/releases/latest) · [MIT](LICENSE)
+[**Download · Windows 11 x64**](https://github.com/yy3403789043/VerseGlide/releases/latest/download/VerseGlide.exe) · [中文](README.md) · [More languages](README.md#languages) · [Release notes](https://github.com/yy3403789043/VerseGlide/releases/latest) · [MIT](LICENSE)
 
 **Floating lyrics for Windows, wherever you want them.** Drag the transparent overlay across your desktop, resize it from a corner, then right-click to change the font, pick a color or lock it in place.
 
-![桌面悬浮歌词演示 · Drag and resize the lyrics, open settings, change the color and lock the overlay](docs/images/desktop.gif)
+![Drag and resize the lyrics, open settings, change the color and lock the overlay](docs/images/en/desktop.gif)
 
-*Rendered with VerseGlide using a simulated desktop, pointer and original lyrics.*
+*Rendered with VerseGlide v0.1.2 in English using original lyrics, a simulated desktop and pointer. The smaller Chinese text demonstrates lyric translation.*
 
-## 跟着音乐逐字点亮 · Word-by-word sync
+## Word-by-word sync
 
 VerseGlide follows Apple Music, Spotify, NetEase Cloud Music, QQ Music, TIDAL and other players that support Windows media sessions. Inspired by Apple Music’s full-screen lyrics, highlights sweep across each word, held notes lift and glow, and surrounding lines soften as they scroll.
 
-![逐字扫光、长音和译文 · Timed highlights, held notes and bilingual scrolling](docs/images/lyrics.gif)
+![Timed highlights, held notes and bilingual scrolling](docs/images/en/lyrics.gif)
 
 Lyrics follow the player as you pause, resume or seek. Word timestamps enable animated highlights. Line-timed lyrics keep their original text and timing. Dots mark instrumental breaks, and the last line stays visible through the outro.
 
-## 外观与设置 · Customize your overlay
+## Customize your overlay
 
 Right-click the lyrics or tray icon to open settings. Choose a transparent, frosted or solid background. Adjust type, spacing, alignment and motion. Choose from 12 translation languages when translations are available.
 
-![歌词布局、透明与磨砂背景 · Layout, transparency and frosted glass](docs/images/settings.png)
+![Layout, transparency and frosted glass](docs/images/en/settings.png)
 
 **App language** follows the Windows display language and falls back to English. Right-click the tray icon and select **Language** at the bottom of settings. Changes apply immediately and persist after restart. This leaves the original lyrics and translation language unchanged.
 
 简体中文 · 繁體中文 · English · 日本語 · 한국어 · Español · Português
 
-![界面语言、英语设置和西语播放源 · Language picker, English settings and Spanish sources](docs/images/languages.png)
+![App language, translation language and sources](docs/images/en/languages.png)
 
-## 悬停控制播放 · Hover to control playback
+## Hover to control playback
 
 Hover over unlocked lyrics to reveal the track, timeline and playback buttons. Move away to hide the controls. Available actions depend on the player.
 
-![中文歌词和播放控制 · Chinese lyrics and playback controls](docs/images/controls.png)
+![English lyrics and playback controls](docs/images/en/controls.png)
 
-## 锁定穿透与自动字色 · Click-through and automatic contrast
+## Click-through and automatic contrast
 
 Lock the overlay to let clicks and scrolling reach the app underneath. Right-click the lyrics or tray icon to unlock. Select color **A** for white text on most backgrounds and black text over near-white windows.
 
-![模拟点击下方清单并切换明暗主题 · Simulated clicks on a checklist beneath the lyrics and a change of theme](docs/images/work.gif)
+![Simulated clicks on a checklist beneath the lyrics and a change of theme](docs/images/en/work.gif)
 
 ## Download
 
