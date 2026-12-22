@@ -1,0 +1,611 @@
+import hashlib,threading,sys,os,re,struct,asyncio,math,mmap,time,statistics,unicodedata,xml.etree.ElementTree as ET,ctypes,traceback
+from functools import lru_cache
+from pathlib import Path
+HERE=Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE/'lib'))
+sys.path.insert(0,str(HERE))
+from ticker import PlaybackClock
+from control import panel
+from session import Manager
+import fallback,sources,translation
+from PIL import Image,ImageFont,ImageDraw,ImageFilter
+STATE=sources.FOLDER.parent
+ROOT=sources.FOLDER
+ROOT.mkdir(exist_ok=True,parents=True)
+def tm(s):
+ n=0.
+ for z in s.rstrip('s').split(':'):n=n*60+float(z)
+ return round(n*1000)
+def role(e):return next((v for k,v in e.attrib.items() if k.endswith('}role') or k=='role'),'')
+def parse(txt):
+ root=ET.fromstring(txt)
+ lines=[]
+ for p in root.findall('.//{*}body//{*}p'):
+  if 'begin' not in p.attrib or 'end' not in p.attrib:continue
+  begin,end=tm(p.get('begin')),tm(p.get('end'))
+  if begin>=end:continue
+  pieces=[];pending=p.text or ''
+  for s in p:
+   if role(s) not in ('x-bg','x-translation','x-roman'):
+    raw=''.join(s.itertext())
+    if s.get('begin') and s.get('end') and raw.strip():
+     a,b=tm(s.get('begin')),tm(s.get('end'))
+     if b>a:
+      pieces.append((pending+raw,a,b));pending=''
+    else:pending+=raw
+   pending+=s.tail or ''
+  if not pieces:
+   if not pending.strip():continue
+   pieces=[(pending,begin,end)];word=False
+  else:
+   if pending.strip():
+    st,a,b=pieces[-1];pieces[-1]=(st+pending,a,b)
+   word=True
+  notes=[]
+  for i,(w,a,b) in enumerate(pieces):
+   w=re.sub(r'\s+',' ',w)
+   if i==0:w=w.lstrip()
+   if i==len(pieces)-1:w=w.rstrip()
+   if not w:continue
+   nearby=[e-s for _,s,e in pieces[max(0,i-4):i+5] if 60<e-s<1800]
+   med=min(430,statistics.median(nearby or [295]))
+   length=b-a
+   # Only the sung duration counts; a following rest cannot turn a short note into a hold.
+   contrast=max(0,min(1,(length/max(140,med)-1.16)/1.1))
+   duration=max(0,min(1,(length-370)/440))
+   strength=min(1,.83*duration+.38*contrast)
+   if length>=500 and i+1<len(pieces) and not w.endswith(' ') and not pieces[i+1][0].startswith(' '):strength=max(strength,.86)
+   if not word:strength=0
+   notes.append((w,a,b,strength))
+  if notes:lines.append((begin,end,word,notes))
+ lines.sort(key=lambda l:l[0])
+ out=[]
+ for line in lines:
+  if out and line[0]==out[-1][0]:continue
+  out.append(line)
+ return out
+def family(name,size=80):
+ for face in dict.fromkeys((name,'msyhbd.ttc','msyh.ttc','simsun.ttc','segoeuib.ttf','arial.ttf')):
+  try:return ImageFont.truetype(str(Path(os.environ['WINDIR'])/'Fonts'/face),size)
+  except OSError:pass
+ raise OSError('Windows fonts unavailable')
+def font(name,size,axes):
+ try:
+  f=ImageFont.truetype(str(Path(os.environ['WINDIR'])/'Fonts'/name),size)
+  f.set_variation_by_axes(axes);return f
+ except (OSError,ValueError):
+  return family('segoeuib.ttf' if name=='SegUIVar.ttf' else 'msyhbd.ttc',size)
+en=font('SegUIVar.ttf',80,[700,36]);cn=family('msyhbd.ttc')
+@lru_cache(2048)
+def metrics(c):
+ asian=ord(c)>0x2fff or 'CJK' in unicodedata.name(c,'')
+ f=cn if asian else en
+ if 0xac00<=ord(c)<=0xd7af:f=language_font('malgunbd.ttf') or f
+ elif 0x3040<=ord(c)<=0x30ff:f=language_font('YuGothB.ttc') or f
+ w=f.getlength(c)/80
+ return f,asian,max(.12,w-(.003 if asian else .01))
+@lru_cache(80)
+def sprite(c):
+ f,asian,w=metrics(c)
+ img=Image.new('L',(128,128))
+ ImageDraw.Draw(img).text((64,92 if asian else 91),c,font=f,anchor='ms',fill=255)
+ return w,Image.merge('RGBA',(img,img.filter(ImageFilter.GaussianBlur(2.45)),img.filter(ImageFilter.GaussianBlur(4.6)),img.filter(ImageFilter.GaussianBlur(9.3))))
+# Keep timing in the original continuous coordinate system. Only the drawing
+# position wraps, so a syllable on the second baseline keeps its original cue.
+COLUMN=18.05
+def pages(begin,end,word,notes):
+ chars=[]
+ for k,(text,a,b,stress) in enumerate(notes):
+  for c in text:
+   chars.append((c,.237 if c.isspace() else metrics(c)[2],k))
+ physical=[];i=0
+ while i<len(chars):
+  while i<len(chars) and chars[i][0].isspace():i+=1
+  if i==len(chars):break
+  width=0;opportunity=None;j=i
+  while j<len(chars) and j-i<96:
+   c,w,_=chars[j]
+   if j>i and (c.isspace() or (ord(c)>=0x3000 and c not in '，。？！、：；）》」』…')):opportunity=j
+   if width+w>COLUMN:break
+   width+=w;j+=1
+  if j<len(chars) and opportunity is not None:j=opportunity
+  stop=j
+  while stop>i and chars[stop-1][0].isspace():stop-=1
+  physical.append((i,stop,sum(t[1] for t in chars[i:stop])))
+  i=j
+ # Avoid leaving a single short trailing word on a line.
+ if len(physical)>1:
+  a,b,w=physical[-2];c,d,z=physical[-1]
+  if z<3.8:
+   cut=next((k for k in range(b-1,a,-1) if chars[k-1][0].isspace()),None)
+   if cut and sum(t[1] for t in chars[cut:d])<=COLUMN:
+    physical[-2:]=[(a,cut-1,sum(t[1] for t in chars[a:cut-1])),(cut,d,sum(t[1] for t in chars[cut:d]))]
+ def cue(i):
+  if not i:return begin
+  k=chars[i][2];_,a,b,_=notes[k]
+  if word and a>begin and chars[i-1][2]!=k:return min(a,end)
+  if word:
+   part=[j for j,v in enumerate(chars) if v[2]==k]
+   return a+round((b-a)*(i-part[0])/len(part))
+  return begin+round((end-begin)*i/len(chars))
+ for r in range(0,len(physical),2):
+  block=physical[r:r+2];i=block[0][0];j=block[-1][1]
+  cut=sum(not t[0].isspace() for t in chars[i:block[1][0]]) if len(block)>1 else 0
+  part=[];prev=-1
+  for c,_,k in chars[i:j]:
+   if prev!=k:
+    _,a,b,stress=notes[k];part.append(['',a,b,stress]);prev=k
+   part[-1][0]+=c
+  first=cue(i) if r else begin
+  last=cue(physical[r+2][0]) if r+2<len(physical) else end
+  if r:part[0][1]=max(first,part[0][1])
+  if r+2<len(physical):part[-1][2]=min(last,part[-1][2])
+  if last>first:yield first,last,word,part,max(v[2] for v in block),cut
+def display_rows(lines):
+ previous=None
+ for line in lines:
+  if previous is not None and line[0]-previous>=6000:
+   yield previous+950,line[0],False,[],2.,0
+  yield from pages(*line)
+  previous=line[1]
+def translations(key,txt,lines,target_id=0,song=None):
+ return translation.select(key,txt,lines,target_id,song,tm,role,pages)
+
+@lru_cache(2)
+def language_font(name):
+ try:return ImageFont.truetype(str(Path(os.environ['WINDIR'])/'Fonts'/name),80)
+ except OSError:return None
+sub_cn=cn
+sub_en=font('SegUIVar.ttf',80,[650,28])
+@lru_cache(16)
+def sub_sprite(c):
+ f=sub_cn if ord(c)>0x2fff else sub_en
+ if 0xac00<=ord(c)<=0xd7af:f=language_font('malgunbd.ttf') or f
+ elif (0x3040<=ord(c)<=0x30ff or (translation.index(layout_style)==3 and 0x3400<=ord(c)<=0x9fff)):
+  f=language_font('YuGothB.ttc') or f
+ img=Image.new('L',(128,128))
+ ImageDraw.Draw(img).text((64,92),c,font=f,anchor='ms',fill=255)
+ return f.getlength(c)/80,Image.merge('RGBA',(img,img.filter(ImageFilter.GaussianBlur(2.45)),img.filter(ImageFilter.GaussianBlur(4.6)),img.filter(ImageFilter.GaussianBlur(9.3))))
+def subtitle_run(text,glyphs):
+ data=[];x=0.;cut=0;maxw=0.
+ for c in text:
+  if c.isspace():x+=.32;continue
+  if len(data)>=96:break
+  i,w=glyphs[c]
+  if not cut and x+w>COLUMN/.535-.1:cut=len(data);maxw=x;x=0.
+  data.append(struct.pack('<if',i,x+.5*w));x+=w
+ return len(data),cut,max(x,maxw),b''.join(data)
+def layout(lines,translations=None):
+ translations=translations or {}
+ chars=list(dict.fromkeys(c for _,_,_,notes in lines for st,*_ in notes for c in st if not c.isspace()))
+ if not 0<len(chars)<=1024:raise ValueError('glyph count')
+ subs=list(dict.fromkeys(c for text in translations.values() for c in text if not c.isspace()))
+ if len(chars)+len(subs)>1024:subs=[];translations={}
+ total=len(chars)+len(subs)
+ cols=math.ceil(math.sqrt(total));dim=cols*128
+ atlas=Image.new('RGBA',(dim,dim))
+ glyphs={};G=bytearray();R=bytearray()
+ for i,c in enumerate(chars):
+  w,img=sprite(c);x=i%cols;y=i//cols;atlas.paste(img,(x*128,y*128));glyphs[c]=(i,w)
+  G+=struct.pack('<fff',w,(x+.5)/cols,(y+.5)/cols)
+ subtitles={}
+ for i,c in enumerate(subs,len(chars)):
+  w,img=sub_sprite(c);x=i%cols;y=i//cols;atlas.paste(img,(x*128,y*128));subtitles[c]=(i,w)
+  G+=struct.pack('<fff',w,(x+.5)/cols,(y+.5)/cols)
+ count=0
+ for begin,end,word,notes,widthOnScreen,cut in display_rows(lines):
+  if count>=1500:break
+  letters=[];x=0
+  for raw,a,b,stress in notes:
+   start=x;group=[]
+   for ch in raw:
+    if ch.isspace():x+=.237;continue
+    i,w=glyphs[ch]
+    if not group:start=x
+    group.append((i,x,w));x+=w
+   width=x-start
+   for j,(i,left,w) in enumerate(group):
+    letters.append(struct.pack('<i8f2i',i,left,w,start,width,a-begin,max(1,b-a),stress,(left-start+.5*w)/width,j,len(group)))
+  if len(letters)>192:raise ValueError('row overflow')
+  length,subcut,subwidth,data=subtitle_run(translations.get(begin,'') if letters else '',subtitles)
+  R+=struct.pack('<iiiifiiif',begin,end,int(word),len(letters),widthOnScreen,cut,length,subcut,subwidth)+b''.join(letters)+data
+  count+=1
+ if not count:raise ValueError('empty score')
+ return b''.join((struct.pack('<IIII',count,total,dim,len(R)),G,R,atlas.tobytes()))
+def cadence(lines):
+ # Look for a common pulse in the *whole* song, including line-only cues.
+ # The opening rest itself says nothing about tempo.
+ events=[n[1] for row in lines for n in row[3]]
+ if len(events)<8:return 730.,0.
+ if len(events)>256:events=[events[i*len(events)//256] for i in range(256)]
+ def score(bpm):
+  w=math.tau*bpm/60000
+  x=sum(math.cos(w*t) for t in events);y=sum(math.sin(w*t) for t in events)
+  return math.hypot(x,y)/len(events),bpm,math.atan2(y,x)/w
+ coarse=max(score(i*.2) for i in range(350,771))
+ power,bpm,phase=max(score(coarse[1]+k*.02) for k in range(-5,6))
+ if power<.09:return 730.,0.
+ # Fast subdivisions look frantic in a desktop overlay. Use half-time.
+ return 60000/bpm*(2 if bpm>120 else 1),phase
+
+# Keep typography changes and atlas construction on the same worker lock.
+# A stale task may finish after a rapid setting change, but cannot mix fonts.
+render_lock=threading.Lock()
+layout_style=0
+def configure(style):
+ global layout_style,en,cn,sub_cn,sub_en,COLUMN
+ if style==layout_style:return
+ width,face=style&255,(style>>8)&255
+ if translation.index(layout_style)!=translation.index(style):sub_sprite.cache_clear()
+ COLUMN={1:14.4,2:11.6}.get(width,18.05)
+ if ((layout_style>>8)&255)!=face:
+  try:
+   if face==1:
+    en=font('SegUIVar.ttf',80,[510,32]);cn=family('msyh.ttc')
+   elif face==2:
+    en=family('georgiab.ttf');cn=font('NotoSerifSC-VF.ttf',80,[700])
+   elif face==3:
+    en=family('arialbd.ttf');cn=font('NotoSansSC-VF.ttf',80,[800])
+   else:
+    en=font('SegUIVar.ttf',80,[700,36]);cn=family('msyhbd.ttc')
+  except (OSError,ValueError):
+   en=font('SegUIVar.ttf',80,[700,36]);cn=family('msyhbd.ttc')
+  sub_cn=cn;sub_en=font('SegUIVar.ttf',80,[650,28]) if not face else en
+  metrics.cache_clear();sprite.cache_clear();sub_sprite.cache_clear()
+ layout_style=style
+def load(song,style=0,active=lambda:True,network=False,prior=None):
+ import sources as src
+ if song[3]<=1:return
+ best=None
+ def offer(key,body,provider,kind):
+  nonlocal best
+  if not active() or not body:return False
+  try:
+   xml=body if kind=='ttml' else src.timed(body,song[3]) if kind in ('yrc','lrc') else None
+   if xml and '<!DOCTYPE' in xml.upper():return False
+   lines=parse(xml) if xml else fallback.parse(body,song[3])
+   if not lines or not 0<=lines[0][0]<song[3] or len(lines)>1500 or lines[-1][0]>song[3]+1000:return False
+   if any(not 0<=row[0]<row[1]<86400000 for row in lines):return False
+   word=any(row[2] for row in lines)
+   if provider=='AMLL' and not word:return False
+   rank=(word,{'本地文件':4,'AMLL':3,'网易云音乐':2,'LRCLIB':1}[provider])
+   if best is None or rank>best[0]:best=rank,str(key),provider,lines,xml
+   return True
+  except (ET.ParseError,ValueError,OverflowError,KeyError,IndexError,TypeError,RecursionError):return False
+ def words():return best and best[0][0]
+ if active():
+  for ext,body in src.local(song):
+   offer(hashlib.sha256(body.encode()).hexdigest()[:8],body,'本地文件',ext)
+   if words():break
+  for name in ('amll','ncm'):
+   if words() or not src.enabled(name):continue
+   saved=fallback.read(song,name)
+   if saved:offer(*saved,'AMLL' if name=='amll' else '网易云音乐','ttml' if name=='amll' else 'yrc')
+ fresh_translation=False
+ if network and not words() and active():
+  data=src.fetch(song,'amll',active,None)
+  if data:offer(*data,'AMLL','ttml')
+  if not words():
+   had_lyrics=fallback.read(song,'ncm') if src.enabled('ncm') else None
+   data=src.fetch(song,'ncm',active)
+   if data:
+    fresh_translation=not had_lyrics and translation.index(style)<2 and bool(fallback.read(song,'ncmzh'))
+    offer(*data,'网易云音乐','yrc')
+    if not words():
+     extra=src.fetch(song,'amll',active,None,data[0])
+     if extra:offer(*extra,'AMLL','ttml')
+ if not best and active() and not fallback.DISABLE.exists():
+  hit=fallback.fetch(song,active) if network else fallback.read(song,'lrc')
+  if hit and not fallback.DISABLE.exists():offer(*hit,'LRCLIB','lrc')
+ if not best or not active():return None
+ rank,key,provider,lines,xml=best
+ mode='逐字' if rank[0] else '逐行'
+ if prior==(key,mode,provider) and not fresh_translation:return None
+ with render_lock:
+  if not active():return None
+  configure(style)
+  try:
+   lang=translation.index(style)
+   translated=not (style & (1<<24))
+   subs,source=translations(key,xml,lines,lang,song) if translated else ({}, "译文已关闭")
+   # A second locally cached file may have a translation missing from the best timeline.
+   alternatives=[]
+   if translated and provider!='AMLL' and src.enabled('amll'):
+    alt=fallback.read(song,'amll')
+    if alt:alternatives.append((*alt,'AMLL'))
+   for other_key,other_text,label in alternatives:
+    if '<!DOCTYPE' in other_text.upper():continue
+    try:
+     before=len(subs)
+     native=parse(other_text);native_subs,_=translations(other_key,other_text,native,lang)
+     by_text={}
+     for item in native:
+      if item[0] in native_subs:by_text.setdefault(fallback.fold(''.join(n[0] for n in item[3])),[]).append(item[0])
+     for item in lines:
+      name=fallback.fold(''.join(n[0] for n in item[3]))
+      hits=[i for i in by_text.get(name,()) if abs(i-item[0])<=850]
+      if name and len(hits)==1:
+       for page in pages(*item):subs.setdefault(page[0],native_subs[hits[0]])
+     if before!=len(subs):
+      source=(source+' + ' if before else '')+label+' 译文'
+    except (ET.ParseError,ValueError,KeyError,IndexError,OverflowError):pass
+   packet=layout(lines,subs)
+  except (ValueError,OverflowError,struct.error,KeyError,IndexError,ZeroDivisionError,ET.ParseError,RecursionError):return None
+ return key,mode,len(lines),packet,provider,cadence(lines)
+class Link:
+ def __init__(self,pid):
+  self.mem=mmap.mmap(-1,4096+2*1024*1024,tagname='Local\\VerseGlideLive'+str(pid))
+  self.pid=pid;self.score=None
+  self.rev=0;self.ui=0;self.seq=0;self.msg='';self.song_name=None;self.song_no=0
+  open_process=ctypes.windll.kernel32.OpenProcess
+  open_process.argtypes=(ctypes.c_uint32,ctypes.c_int,ctypes.c_uint32)
+  open_process.restype=ctypes.c_void_p
+  self.traffic=struct.unpack_from("<IQ",self.mem,72)
+  self.parent=ctypes.c_void_p(open_process(0x100000,False,pid))
+ def alive(self):
+  if self.score is not None and struct.unpack_from('<I',self.mem,92)[0]==self.rev:
+   self.score.close();self.score=None
+  totals=(self.traffic[0]+fallback.requests+sources.requests,self.traffic[1]+fallback.received+sources.received)
+  if getattr(self,'last_net',None)!=totals:
+   struct.pack_into('<IQ',self.mem,72,*totals);self.last_net=totals
+  return self.parent and ctypes.windll.kernel32.WaitForSingleObject(self.parent,0)==258
+ def media(self,song):
+  m=self.mem;self.ui+=2
+  texture=panel(*song[:3]) if song else None
+  struct.pack_into('<I',m,32,self.ui-1)
+  if texture:m[4096:]=texture
+  else:struct.pack_into('<I',m,40,0)
+  source=getattr(self,'source','') if song else ''
+  label,exe,_=sources.player(source)
+  for field,i,j in ((source,1152,1664),(label,1664,1824),(exe,1824,2048)):
+   m[i:j]=field.encode('utf-16-le')[:j-i-2].ljust(j-i,b'\0')
+  struct.pack_into('<I',m,112,getattr(self,'token',0) if song else 0)
+  if song and self.song_name!=song[:3]:
+   self.song_no+=1;self.song_name=song[:3]
+  struct.pack_into('<I',m,56,self.song_no)
+  struct.pack_into('<I',m,36,song[3] if song else 0)
+  struct.pack_into('<I',m,32,self.ui)
+ async def command(self,s):
+  m=self.mem
+  code=struct.unpack_from('<I',m,40)[0]
+  if not code:return False
+  struct.pack_into('<I',m,40,0)
+  if len(m)>=120 and hasattr(s,'serial') and struct.unpack_from('<I',m,116)[0]!=s.serial:
+   struct.pack_into('<I',m,52,2);return False
+  actions={1:'try_skip_previous_async',2:'try_toggle_play_pause_async',3:'try_skip_next_async'}
+  try:
+   if code==2:
+    info=s.get_playback_info()
+    if int(info.playback_status)==4 and getattr(info.controls,'is_pause_enabled',False):
+     success=await s.try_pause_async()
+    elif int(info.playback_status)!=4 and getattr(info.controls,'is_play_enabled',False):
+     success=await s.try_play_async()
+    else:success=await s.try_toggle_play_pause_async()
+   elif code in actions:success=await getattr(s,actions[code])()
+   elif code==4 and s.get_playback_info().controls.is_playback_position_enabled:
+    success=await s.try_change_playback_position_async(struct.unpack_from('<I',m,44)[0]*10000)
+   else:success=False
+  except Exception:success=False
+  struct.pack_into('<I',m,52,1 if success else 2)
+  return success
+ def publish(self,packet,message):
+  m=self.mem
+  # Each upload lives until the renderer has copied this exact revision.
+  score=None
+  if packet:
+   score=mmap.mmap(-1,len(packet),tagname=f'Local\\VerseGlideScore{self.pid}_{self.rev+2}')
+   score[:]=packet
+  self.rev+=2
+  struct.pack_into('<I',m,0,self.rev-1)
+  text=message.encode('utf-16-le')[:990]
+  m[128:1152]=text.ljust(1024,b'\0')
+  old=self.score;self.score=score
+  if old is not None:old.close()
+  m[2048:2064]=packet[:16] if packet else bytes(16)
+  struct.pack_into('<I',m,88,len(packet) if packet else 0)
+  struct.pack_into('<I',m,0,self.rev)
+  self.msg=message
+ def clock(self,now,position,speed):
+  self.seq+=2
+  struct.pack_into('<I',self.mem,4,self.seq-1)
+  struct.pack_into('<ddd',self.mem,8,now,position,speed)
+  struct.pack_into('<I',self.mem,4,self.seq)
+class CacheWatch:
+ # Subscribe only while waiting for an unknown track. No file contents leave
+ # this machine. A periodic scan remains available if the directory moves.
+ def __init__(self):
+  k=ctypes.windll.kernel32
+  first=k.FindFirstChangeNotificationW
+  first.argtypes=(ctypes.c_wchar_p,ctypes.c_int,ctypes.c_uint32)
+  first.restype=ctypes.c_void_p
+  handle=first(str(ROOT),True,1|2|16)
+  self.handle=ctypes.c_void_p(handle) if handle and handle!=ctypes.c_void_p(-1).value else None
+ def changed(self):
+  if not self.handle:return False
+  k=ctypes.windll.kernel32
+  if k.WaitForSingleObject(self.handle,0)!=0:return False
+  if not k.FindNextChangeNotification(self.handle):self.close()
+  return True
+ def close(self):
+  if self.handle:
+   ctypes.windll.kernel32.FindCloseChangeNotification(self.handle)
+   self.handle=None
+
+class SessionSignals:
+ # WinRT raises callbacks from outside the asyncio loop. Only wake the loop
+ # here. Read metadata and the timeline together inside the single writer.
+ def __init__(self):
+  self.loop=asyncio.get_running_loop();self.wake=asyncio.Event()
+  self.session=None;self.tokens=[];self.metadata=False;self.watch=None
+ def watch_cache(self,enabled):
+  if enabled and self.watch is None:self.watch=CacheWatch()
+  if not enabled and self.watch is not None:
+   self.watch.close();self.watch=None
+ def changed(self,media):
+  self.metadata|=media;self.wake.set()
+ def bind(self,session):
+  if self.session is session:return
+  for name,token in self.tokens:
+   try:getattr(self.session,'remove_'+name)(token)
+   except Exception:pass
+  self.tokens=[];self.session=session
+  if session is None:return
+  def handler(media):
+   def notify(sender,args):
+    if self.session is session and not self.loop.is_closed():
+     try:self.loop.call_soon_threadsafe(self.changed,media)
+     except RuntimeError:pass
+   return notify
+  for name in ('timeline_properties_changed','playback_info_changed','media_properties_changed'):
+   try:
+    token=getattr(session,'add_'+name)(handler(name=='media_properties_changed'))
+    self.tokens.append((name,token))
+   except Exception:pass
+ async def wait(self,delay=.055):
+  try:await asyncio.wait_for(self.wake.wait(),delay)
+  except asyncio.TimeoutError:pass
+  self.notified=self.wake.is_set();self.wake.clear()
+async def run(link):
+ signals=SessionSignals()
+ try:await follow(link,signals)
+ finally:
+  signals.bind(None);signals.watch_cache(False)
+  if hasattr(signals,'manager') and hasattr(signals.manager,'close'):await signals.manager.close()
+async def follow(link,signals):
+ manager=None;session=None;track=None;valid=False;pending=None;nextCheck=nextMeta=nextRetry=0;tries=0
+ source='';token=-1;generation=0;network=True;apple=True
+ style=0;pref=0;previous=None;lastPos=0;timer=PlaybackClock();missingSince=None
+ link.publish(None,'等待播放器')
+ while link.alive():
+  try:
+   now=time.perf_counter()
+   if manager is None:manager=signals.manager=await Manager.request_async()
+   currentPref=link.mem[108] if hasattr(link,'mem') and len(link.mem)>=112 else 0
+   if currentPref!=pref and hasattr(manager,'refresh'):manager.refresh()
+   if now>=nextCheck or getattr(manager,'session',session) is not session:
+    fresh=next(iter(manager.get_sessions()),None)
+    if fresh is None or session is None or fresh!=session:
+     session=fresh;signals.bind(session);nextMeta=0
+    nextCheck=now+.4
+   if signals.metadata:nextMeta=0;signals.metadata=False
+   if session is None:
+    pref=currentPref
+    signals.watch_cache(False)
+    if track is not None:
+     link.publish(None,'等待播放器');link.media(None);link.clock(now*1000,0,0)
+    track=None;valid=False;previous=None;await asyncio.sleep(.3);continue
+   newsource=session.source_app_user_model_id
+   newtoken=getattr(session,'serial',0)
+   boundary=source!=newsource or token!=newtoken
+   if boundary:nextMeta=0
+   apple=newsource.lower().startswith('appleinc.applemusicwin_')
+   if hasattr(link,'command') and await link.command(session):nextMeta=0
+   newPanel=False
+   q=session.get_timeline_properties()
+   info=session.get_playback_info()
+   if q is None or info is None:
+    # An empty report is common at the song boundary. Keep the connection
+    # and give it one short grace period instead of rebuilding the session.
+    if missingSince is None:missingSince=now
+    if track and now-missingSince>.4:
+     link.publish(None,'等待新曲目')
+     if hasattr(link,'media'):link.media(None)
+     link.clock(now*1000,0,0)
+     track=pending=previous=None;valid=False
+    nextCheck=nextMeta=0
+    await signals.wait();continue
+   missingSince=None
+   pos=max(0.,q.position.total_seconds()*1000);length=round(q.end_time.total_seconds()*1000)
+   if not 0<length<86400000:length=0
+   playing=int(info.playback_status)==4
+   if hasattr(link,'mem'):struct.pack_into('<I',link.mem,48,int(info.controls.is_playback_position_enabled))
+   stamp=q.last_updated_time.timestamp()
+   if pos+1800<lastPos or not track or track[3]!=length:nextMeta=0
+   if now>=nextMeta:
+    p=await session.try_get_media_properties_async()
+    if p is None:
+     nextCheck=nextMeta=0;await signals.wait();continue
+    artist,_,album=(p.artist or '').partition(' — ') if apple else (p.artist or '','','')
+    title=(p.title or '').strip()
+    song=(title,artist.strip(),p.album_title or album,length)
+    if not apple and title and not length:song=(title,artist.strip(),p.album_title or album,1);length=1
+    nextMeta=now+1.2
+    if (track!=song or boundary) and song[0] and length:
+     generation+=1;source=newsource;token=newtoken
+     network=sources.player(source)[2] and fallback.safe(song) and (STATE/"network-choice.flag").exists()
+     prior=None
+     if hasattr(link,'media'):link.source=source;link.token=token
+     timer=PlaybackClock(apple)
+     if pending:pending.cancel()
+     track=song;valid=False;previous=None;nextRetry=0;tries=0;pending=None
+     link.publish(None,'核对本机歌词 · '+song[0])
+     newPanel=True
+   if not apple and not length and song[0]:length=1
+   if not length or not song[0]:
+    signals.watch_cache(False)
+    if track is not None:
+     link.publish(None,'等待新曲目')
+     if hasattr(link,'media'):link.media(None)
+     link.clock(now*1000,0,0)
+    track=None;pending=None;previous=None;valid=False
+    await asyncio.sleep(.1);continue
+   if not track:await asyncio.sleep(.1);continue
+   requested=struct.unpack_from('<I',link.mem,100)[0] if hasattr(link,'mem') and len(link.mem)>=104 else 0
+   newpref=link.mem[108] if hasattr(link,'mem') and len(link.mem)>=112 else 0
+   if requested!=style or pref!=newpref:
+    generation+=1
+    if pref!=newpref:link.publish(None,'核对本机歌词 · '+track[0])
+    prior=None;pref=newpref
+    if pending is not None:pending.cancel()
+    style=requested;valid=False;pending=None;nextRetry=0;tries=0
+   if not valid:signals.watch_cache(True)
+   if pending is not None and pending.done():
+    result=pending.result();pending=None
+    if result:
+     key,mode,number,packet,originName,rhythm=result
+     if hasattr(link,"mem"):struct.pack_into("<ff",link.mem,64,*rhythm)
+     if hasattr(link,"mem"):struct.pack_into('<I',link.mem,104,style)
+     prior=(key,mode,originName)
+     origin=f'{originName} · {mode}'
+     link.publish(packet,f'{origin} · {number} 行 · ID {key} | {track[0]} · {track[1]}')
+     del result,packet
+     valid=mode=='逐字' or not network
+     nextRetry=now+(.18 if tries==1 else 45)
+    else:
+     if not prior and (tries>=2 or not network):
+      link.publish(None,'暂无匹配的同步歌词 | '+track[0])
+     nextRetry=now+(.18 if tries==1 and network else 45)
+   if pending is None and signals.watch and signals.watch.changed():
+    valid=False;prior=None;tries=0;nextRetry=now+.18
+   if not valid and pending is None and now>=nextRetry:
+    tries+=1
+    def active(g=generation,t=track,src=session):
+     return g==generation and track==t and session is src and getattr(manager,'session',src) is src and (not hasattr(link,"mem") or len(link.mem)<=108 or link.mem[108]==pref)
+    pending=asyncio.create_task(asyncio.to_thread(load,track,style,active,network and tries>1,prior))
+   tick=time.perf_counter()*1000
+   age=(time.time()-stamp)*1000
+   state=(pos,playing,stamp)
+   if state!=previous:
+    anchor=timer.observe(tick,pos,playing,tick-max(0.,age))
+    lastPos=pos;previous=state
+    link.clock(tick,anchor,int(playing))
+   if newPanel and hasattr(link,'media'):link.media(track)
+   # Poll the tiny command slot frequently, but leave WinRT alone until
+   # an event or the fallback deadline. Commands stay responsive.
+   deadline=time.perf_counter()+(.18 if playing else .45)
+   while True:
+    await signals.wait(.055 if playing or pending is not None or not signals.tokens else .13)
+    if getattr(manager,'session',session) is not session or pending is not None or not signals.tokens or signals.metadata or time.perf_counter()>=deadline:break
+    if hasattr(link,'mem') and (link.mem[40] or struct.unpack_from('<I',link.mem,100)[0]!=style or (len(link.mem)>108 and link.mem[108]!=pref)):break
+    if signals.notified:break
+  except Exception:
+   try:(STATE/'bridge-error.txt').write_text(traceback.format_exc(limit=4),'utf8')
+   except OSError:pass
+   link.publish(None,'重新连接播放器')
+   if hasattr(link,'media'):link.media(None)
+   if hasattr(manager,'close'):await manager.close()
+   signals.manager=None
+   signals.bind(None);signals.watch_cache(False);manager=session=track=pending=None;previous=None;nextCheck=0
+   await asyncio.sleep(.8)
+if __name__=='__main__':
+ asyncio.run(run(Link(int(sys.argv[1]))))

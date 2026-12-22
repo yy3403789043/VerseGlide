@@ -1,0 +1,27 @@
+﻿param([string]$zig="zig",[switch]$Tests)
+$ErrorActionPreference="Stop"
+Set-Location $PSScriptRoot
+if(!(Test-Path '.\.venv\Scripts\python.exe')){
+ python -m venv .venv
+ if($LASTEXITCODE){throw 'Use Python 3.13 x64'}
+}
+$py=".\.venv\Scripts\python.exe"
+& $py -m pip install -r requirements.txt
+if($LASTEXITCODE){throw 'dependencies'}
+if($zig -eq 'zig' -and (Test-Path '.\.venv\Lib\site-packages\ziglang\zig.exe')){$zig='.\.venv\Lib\site-packages\ziglang\zig.exe'}
+$fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+$md="$env:WINDIR\System32\WinMetadata"
+& "$fx\csc.exe" /nologo /utf8output /r:"$fx\System.Runtime.InteropServices.WindowsRuntime.dll" /optimize+ /out:SessionHost.exe /r:"$fx\System.Runtime.dll" /r:"$fx\System.Runtime.WindowsRuntime.dll" /r:"$md\Windows.Foundation.winmd" /r:"$md\Windows.Media.winmd" /r:"$md\Windows.Storage.winmd" SessionHost.cs
+if($LASTEXITCODE){throw 'SessionHost'}
+if(!(Test-Path '.\amll.json.gz')){
+ & $py -B -X utf8 update_index.py
+ if($LASTEXITCODE){Write-Warning 'AMLL unavailable. Run update_index.py later. Other providers still work.'}
+}
+if($Tests){
+& "$fx\csc.exe" /nologo /utf8output /r:"$fx\System.Runtime.InteropServices.WindowsRuntime.dll" /optimize+ /out:TrialPlayer.exe /r:"$fx\System.Runtime.dll" /r:"$fx\System.Runtime.WindowsRuntime.dll" /r:"$md\Windows.Foundation.winmd" /r:"$md\Windows.Media.winmd" /r:"$md\Windows.Storage.winmd" TrialPlayer.cs
+ if($LASTEXITCODE){throw 'TrialPlayer'}
+}
+& $py -B icon.py
+if($LASTEXITCODE){throw 'icon'}
+& $zig cc -O2 -s -fno-exceptions -fno-rtti live.cpp icon.rc "-Wl,/subsystem:windows" -o VerseGlide.exe -ldcomp -ld3d11 -ldxgi -ld3dcompiler_47 -lshell32 -lgdi32 -luser32 -lole32 -luuid -ld2d1 -ldwrite -lcomdlg32
+if($LASTEXITCODE){throw "build"}

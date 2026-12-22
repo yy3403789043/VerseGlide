@@ -1,0 +1,231 @@
+"""Provider selection. Query only by public metadata, never send file locations or audio."""
+import io,gzip,json,os,re,time,threading,functools,urllib.request,urllib.parse,urllib.error
+from pathlib import Path
+import xml.etree.ElementTree as ET
+import fallback as f
+from fallback import fold,title,artists
+NCM=f.STATE/'no-netease.flag'
+AMLL=f.STATE/'no-amll.flag'
+FOLDER=f.STATE/'歌词'
+INDEX=Path(__file__).with_name('amll.json.gz')
+requests=received=0
+cooldown={}
+hold={}
+access=threading.Lock()
+PLAYERS=[
+ ('appleinc.applemusicwin_', 'Apple Music','AppleMusic.exe'),
+ ('cloudmusic','网易云音乐','cloudmusic.exe'),('netease.cloudmusic','网易云音乐','cloudmusic.exe'),
+ ('qqmusic','QQ 音乐','QQMusic.exe'),('spotify','Spotify','Spotify.exe'),
+ ('sodamusic','汽水音乐','SodaMusic.exe'),('kugou','酷狗音乐','KuGou.exe'),
+ ('kuwo','酷我音乐','KwMusic.exe'),('zunemusic','媒体播放器','Microsoft.Media.Player.exe'),
+ ('foobar2000','foobar2000','foobar2000.exe'),('musicbee','MusicBee','MusicBee.exe'),
+ ('aimp','AIMP','AIMP.exe'),('itunes','iTunes','iTunes.exe'),('tidal','TIDAL','TIDAL.exe'),
+ ('lx-music','洛雪音乐','lx-music-desktop.exe'),('listen1','Listen 1','Listen1.exe'),
+ ('yesplaymusic','YesPlayMusic','YesPlayMusic.exe'),('musicplayer2','MusicPlayer2','MusicPlayer2.exe'),
+ ('amazonmusic','Amazon Music','Amazon Music.exe'),
+ ('qobuz','Qobuz','Qobuz.exe'),('deezer','Deezer','Deezer.exe'),('wmplayer','Windows Media Player','wmplayer.exe'),
+ ('vlc','VLC','vlc.exe'),('potplayer','PotPlayer','PotPlayerMini64.exe')]
+def player(source):
+ raw=source.strip().lower()
+ browser=any(k in raw for k in ('chrome','msedge','firefox','opera','brave','browser','vivaldi','360se','arc.exe','webview','chromium','safari','edge_','waterfox','librewolf','yandex','duckduckgo','zen.exe','iexplore','360chrome'))
+ if browser:return ('浏览器','',False)
+ packages={
+  'zunemusic':('microsoft.zunemusic_',),
+  'spotify':('spotifyab.spotifymusic_',),
+  'amazonmusic':('amazonmobilellc.amazonmusic_',),
+  'tidal':('tidalmusicas.tidal_',),
+  'deezer':('deezer.deezermusic_',),
+  'qqmusic':('tencent.qqmusic_',),
+  'cloudmusic':('netease.cloudmusic_',),
+ }
+ raw=re.split(r'[\\/]',raw)[-1]
+ for part,label,exe in PLAYERS:
+  aliases=(part,exe.lower(),exe.lower().removesuffix('.exe'))
+  prefixes=packages.get(part,())+(part.rstrip('_')+'_',)
+  if raw in aliases or raw.startswith(prefixes):return label,exe,True
+ name=re.split(r'[\\/!]',source)[-1][:66]
+ exe=name if re.fullmatch(r'[\w .()-]{1,70}\.exe',name,re.I) else ''
+ return name or '系统媒体',exe,False
+
+def read_file(p):
+ if p.stat().st_size>1024*1024:return ''
+ data=p.read_bytes()
+ if data.startswith((b'\xff\xfe',b'\xfe\xff')):return data.decode('utf16')
+ try:return data.decode('utf-8-sig')
+ except UnicodeDecodeError:return data.decode('gb18030')
+def local(song):
+ t,a,album,d=song
+ names=[a+' - '+t,t+' - '+a]
+ if not a:names=[t]
+ for folder in (FOLDER,Path.home()/'Music'/'Lyrics',Path.home()/'Music'/'歌词'):
+  if not folder.is_dir():continue
+  for name in names:
+   if len(name)>200 or re.search(r'[\\/:*?"<>|\x00]',name):continue
+   for ext in ('ttml','yrc','lrc'):
+    path=folder/(name+'.'+ext)
+    try:
+     if path.is_file():yield ext,read_file(path)
+    except (OSError,UnicodeError):pass
+
+def timed(body,d):
+ # Public YRC uses absolute millisecond starts. Enhanced LRC uses <mm:ss.xx>.
+ root=ET.Element('tt');parent=ET.SubElement(root,'body')
+ def stamp(t):return f'{t/1000:.3f}'
+ def emit(start,end,notes):
+  if not notes or start<0 or start>=d or end<=start or end>d+3000:return
+  row=ET.SubElement(parent,'p',begin=stamp(start),end=stamp(min(d,end)))
+  for x,y,word in notes:
+   if word.strip() and 0<=x<y<=d+3000:ET.SubElement(row,'span',begin=stamp(x),end=stamp(y)).text=word
+ def ms(a,b,c):return (int(a)*60+int(b))*1000+int((c or '').ljust(3,'0'))
+ elrc=[]
+ for raw in body.splitlines()[:2500]:
+  if len(raw)>4096:continue
+  m=re.match(r'^\[(\d{1,9}),(\d{1,9})\]',raw)
+  if m:
+   start,length=map(int,m.groups())
+   notes=[(int(x),int(x)+int(y),w) for x,y,w in re.findall(r'\((\d{1,9}),(\d{1,9}),-?\d+\)(.*?)(?=\(\d+,\d+,-?\d+\)|$)',raw)]
+   emit(start,start+length,notes);continue
+  m=re.match(r'^\[(\d{1,3}):(\d\d)(?:[.:](\d{1,3}))?\](.*)$',raw)
+  if m:
+   start=ms(*m.groups()[:3]);notes=[(ms(a,b,c),w) for a,b,c,w in re.findall(r'<(\d{1,3}):(\d\d)(?:[.:](\d{1,3}))?>([^<]*)',m[4])]
+   if notes:elrc.append((start,notes))
+ for i,(start,notes) in enumerate(elrc):
+  end=elrc[i+1][0] if i+1<len(elrc) else d
+  if notes[-1][1]=='':end=min(end,notes[-1][0])
+  emit(start,end,[(x,notes[j+1][0] if j+1<len(notes) else min(end,x+600),w) for j,(x,w) in enumerate(notes)])
+ if len(parent):return ET.tostring(root,encoding='unicode')
+
+@functools.lru_cache(1)
+def index():
+ try:return json.loads(gzip.decompress(INDEX.read_bytes()))
+ except (ValueError,OSError):return {}
+def file_for(song,apple_id=None,ncm_id=None,alternate=False):
+ t,a,album,d=song
+ if not a:return
+ options=[];unique=[]
+ for filename,artist,albums,ids,nids in index().get(title(t),[]):
+  if not re.fullmatch(r'[\w-]+\.ttml',filename,re.ASCII):continue
+  if (apple_id and apple_id in ids) or (ncm_id and ncm_id in nids):return filename
+  matches=fold(a) in artist or artists(a)==set(artist) or fold(a)==''.join(artist)
+  if matches and fold(album) and fold(album) in albums:options.append(filename)
+  if matches and (len(artist)==1 or artists(a)==set(artist) or fold(a)==''.join(artist)):
+   if not re.search(r'live|remix|现场|伴奏|翻唱|演唱会|acoustic|instrumental|karaoke|remaster|spedup|slowed',fold(album)+''.join(albums)):
+    unique.append(filename)
+ if not options and alternate and len(set(unique))==1:return unique[0]
+ if len(set(options))==1:return options[0]
+def choose(song,records):
+ t,a,album,d=song;result=[]
+ for r in records:
+  try:
+   diff=abs(int(r['duration'])-d);key=str(r['id'])
+   if not key.isdigit() or diff>1800 or title(r['name'])!=title(t):continue
+   artist=' & '.join(z['name'] for z in r['artists'])
+   if not f.same_artist(a,artist):continue
+   name=r.get('album',{}).get('name','')
+   exact=bool(album and fold(album)==fold(name))
+   if not exact and (diff>1050 or re.search(r'\blive\b|伴奏|演唱会|现场|翻唱|remix',name,re.I)):continue
+   result.append(((exact,fold(a)==fold(artist),-diff),key))
+  except (KeyError,ValueError,TypeError,AttributeError):pass
+ result.sort(reverse=True)
+ if result and (len(result)==1 or result[0][0]!=result[1][0]):return result[0][1]
+
+def existing_zh(lyrics,d,word_timing):
+ # Use translations only when the response pairs them with an original cue.
+ # Never infer alignment from the order of the lines.
+ def text(name):
+  part=lyrics.get(name)
+  value=part.get('lyric') if isinstance(part,dict) else None
+  return value if isinstance(value,str) else ''
+ def times(name):
+  return {row[0]:row[3][0][0] for row in f.parse(text(name),d)}
+ paired={}
+ if word_timing and text('ytlrc'):
+  paired=times('ytlrc')
+ normal=times('tlyric')
+ if not paired and not normal:return {}
+ result={}
+ def add(start,original,value):
+  normalized=fold(original)
+  if normalized and value and len(value)<=96 and re.search('[\u3400-\u9fff]',value) and not re.search('[\u3040-\u30ff\uac00-\ud7af]',value):
+   result.setdefault(str(start),[normalized,value])
+ if paired:
+  for raw in text('yrc').splitlines()[:2500]:
+   m=re.match(r'^\[(\d{1,9}),(\d{1,9})\]',raw)
+   if m and len(raw)<4096:
+    t=int(m[1])
+    add(t,re.sub(r'\(\d+,\d+,-?\d+\)','',raw[m.end():]),paired.get(t))
+ if normal:
+  for t,original in times('lrc').items():add(t,original,normal.get(t))
+ return result
+
+def enabled(provider):return not (AMLL if provider=='amll' else NCM).exists()
+def get(provider,url,active):
+ global requests,received
+ if f.OFF.exists() or not enabled(provider) or not active():return
+ req=urllib.request.Request(url,headers={'User-Agent':'VerseGlide/0.1 (desktop player)','Accept-Encoding':'gzip'})
+ requests+=1
+ with urllib.request.urlopen(req,timeout=3.5) as r:
+  data=r.read(768*1024+1);received+=len(data)
+  if len(data)>768*1024:raise ValueError('size')
+  if r.headers.get('Content-Encoding','')=='gzip':
+   with gzip.GzipFile(fileobj=io.BytesIO(data)) as src:data=src.read(1024*1024+1)
+  if len(data)>1024*1024:raise ValueError('size')
+  if not active() or f.OFF.exists() or not enabled(provider):return
+  return data.decode('utf-8-sig')
+def fetch(song,provider,active,apple_id=None,ncm_id=None):
+ if not f.safe(song) or not enabled(provider) or not active():return
+ saved=f.read(song,provider)
+ if saved:return saved
+ if f.OFF.exists():return
+ name=file_for(song,apple_id,ncm_id) if provider=='amll' else ''
+ verify_tail=False
+ if provider=='amll' and not name:
+  name=file_for(song,apple_id,ncm_id,alternate=True)
+  if not name:return
+  verify_tail=True
+ with access:
+  now=time.monotonic();key=(song,provider,name)
+  if not active() or cooldown.get(provider,0)>now or hold.get(key,0)>now:return
+  if len(hold)>256:hold.pop(next(iter(hold)))
+  hold[key]=now+3600
+  try:
+   if provider=='amll':
+    body=get(provider,'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/raw-lyrics/'+name,active)
+    if not body or not re.search(r'<tt(?:\s|>)',body) or '<!DOCTYPE' in body.upper():return
+    doc=ET.fromstring(body)
+    ends=[p.get('end') for p in doc.findall('.//{*}body//{*}p') if p.get('end')]
+    def seconds(value):
+     result=0.
+     for chunk in value.rstrip('s').split(':'):result=result*60+float(chunk)
+     return result
+    if not ends:return
+    gap=song[3]-max(seconds(t) for t in ends)*1000
+    if not gap>=-1000 or (verify_tail and gap>min(5000,song[3]*.04)):return
+    result=(name.split('-')[0],body)
+   else:
+    t,a,_,d=song
+    clean=re.sub(r'\s*[\[(](?:feat\.?|ft\.?|featuring)\s+.*?[)\]]','',t,flags=re.I)
+    args=dict(s=f.han(clean+' '+a),type=1,limit=12,offset=0)
+    raw=get(provider,'https://music.163.com/api/search/get/web?'+urllib.parse.urlencode(args),active)
+    if not raw:return
+    data=json.loads(raw)
+    if data.get('code')!=200:raise ValueError('catalog')
+    track=choose(song,data.get('result',{}).get('songs',[]))
+    if not track:return
+    raw=get(provider,'https://music.163.com/api/song/lyric/v1?id='+track+'&lv=-1&kv=-1&tv=-1&yv=-1&rv=-1&ytv=-1&yrv=-1',active)
+    if not raw:return
+    lyrics=json.loads(raw)
+    yrc=(lyrics.get('yrc') or {}).get('lyric','')
+    lrc=(lyrics.get('lrc') or {}).get('lyric','')
+    body=yrc if yrc and timed(yrc,d) else lrc
+    if not body or (body==lrc and not f.parse(body,d)):return
+    result=(track,body)
+    if enabled(provider) and active():
+     pairs=existing_zh(lyrics,d,body==yrc)
+     if pairs:f.save(song,'ncmzh',track,json.dumps(pairs,ensure_ascii=False,separators=(',',':')))
+   if active() and enabled(provider) and not f.OFF.exists():
+    f.save(song,provider,*result)
+    return result
+  except (OSError,ValueError,KeyError,TypeError,AttributeError,ET.ParseError,EOFError) as e:
+   cooldown[provider]=now+(180 if getattr(e,'code',0)==429 else 45)
+   hold[key]=cooldown[provider]

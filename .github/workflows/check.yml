@@ -1,0 +1,28 @@
+name: Windows checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Build and run deterministic tests
+        shell: powershell
+        run: |
+          .\build.ps1 -Tests
+          if ($LASTEXITCODE) { throw "Build failed" }
+          foreach ($test in 'test_local','test_language','test_files','test_providers') {
+            & .\.venv\Scripts\python.exe -B -X utf8 "$test.py"
+            if ($LASTEXITCODE) { throw $test }
+          }
