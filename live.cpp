@@ -641,7 +641,7 @@ int main(int argc,char**argv){
  if(!audit){
   wchar_t choice[2048];ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\VerseGlide\\network-choice.flag",choice,2048);
   if(GetFileAttributesW(choice)==INVALID_FILE_ATTRIBUTES){
-   int answer=MessageBoxW(win,L"是否自动查找同步歌词？\n\n本地缺少逐字歌词时，先匹配 AMLL 索引，再按文件编号向 GitHub 获取歌词。需要补充时会向网易云音乐发送歌名和歌手，向 LRCLIB 发送歌名、歌手、专辑和时长。\n\n不上传音频或歌词。可在「播放源」单独关闭。选「否」只用本机文件与缓存。",L"词漾 · VerseGlide",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION);
+   int answer=MessageBoxW(win,L"是否自动查找同步歌词？\n\n优先读取播放器专用歌词目录。网易云音乐播放时优先向网易云查询。缺词时可按文件编号从 GitHub 获取 AMLL 歌词，向网易云音乐发送歌名和歌手，向 LRCLIB 发送歌名、歌手、专辑和时长。\n\n不上传音频或歌词。可在「播放源」单独关闭。选「否」只用本机文件与缓存。",L"词漾 · VerseGlide",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION);
    if(!setOffline(answer!=IDYES)||!setFlag(choice,true))return 2;
   }
  }

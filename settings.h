@@ -304,7 +304,7 @@ void draw(){
   bool over=target(Exit,250,495,99,39);
   mark(L"\xE7E8",266,514,over?Red:White,13);
   text(L"退出软件",277,514,70,13,500,over?Red:White,over?1:.78f,1);
-  text(tab==1?L"调整后即时预览":tab>=2?L"VerseGlide  ·  0.1":(fixedLock?L"已锁定 · 点击顶部解除":L"滚轮也可调节大小"),34,514,208,12,400,White,.58f);
+  text(tab==1?L"调整后即时预览":tab>=2?L"VerseGlide  ·  0.1.1":(fixedLock?L"已锁定 · 点击顶部解除":L"滚轮也可调节大小"),34,514,208,12,400,White,.58f);
  }
  rt->EndDraw();
  if(pop){

@@ -53,11 +53,16 @@ def read_file(p):
  if data.startswith((b'\xff\xfe',b'\xfe\xff')):return data.decode('utf16')
  try:return data.decode('utf-8-sig')
  except UnicodeDecodeError:return data.decode('gb18030')
-def local(song):
+def player_folder(label):
+ # Use only labels defined above, never an untrusted session or executable path.
+ if label and any(label==name for _,name,_ in PLAYERS):return FOLDER/label
+
+def local(song,folder_override=None):
  t,a,album,d=song
  names=[a+' - '+t,t+' - '+a]
  if not a:names=[t]
- for folder in (FOLDER,Path.home()/'Music'/'Lyrics',Path.home()/'Music'/'歌词'):
+ folders=(folder_override,) if folder_override else (FOLDER,Path.home()/'Music'/'Lyrics',Path.home()/'Music'/'歌词')
+ for folder in folders:
   if not folder.is_dir():continue
   for name in names:
    if len(name)>200 or re.search(r'[\\/:*?"<>|\x00]',name):continue

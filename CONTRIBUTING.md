@@ -6,7 +6,7 @@
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Tests
-foreach ($test in 'test_local','test_clock_recovery','test_language','test_files','test_providers') {
+foreach ($test in 'test_local','test_clock_recovery','test_language','test_files','test_providers','test_source_priority') {
   & .\.venv\Scripts\python.exe -B -X utf8 "$test.py"
   if ($LASTEXITCODE) { throw $test }
 }

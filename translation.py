@@ -38,30 +38,30 @@ def filtered(raw,text,original,target,track):
  if not text or skip(raw,original,target) or fallback.fold(text)==fallback.fold(raw):return ''
  if target.startswith('zh') and target!=track:text=fallback.han(text,target=='zh-Hant')
  return text if len(text)<=96 else ''
-def sidecar(song,target):
+def sidecar(song,target,folder=None):
  if not song:return {}
  title,artist=song[:2]
  name=artist+' - '+title if artist else title
  if len(name)>200 or re.search(r'[\\/:*?"<>|\x00]',name):return {}
  codes=(target,'zh') if target.startswith('zh') else (target,)
  for code in codes:
-  path=sources.FOLDER/(name+'.'+code+'.lrc')
+  path=(folder or sources.FOLDER)/(name+'.'+code+'.lrc')
   try:
    if not path.is_file():continue
    body=sources.read_file(path)
    return {a:(notes[0][0],code) for a,_,_,notes in fallback.parse(body,song[3])}
   except (OSError,UnicodeError,ValueError):continue
  return {}
-def matched_zh(song):
+def matched_zh(song,track_id):
  if not song or not sources.enabled('ncm'):return {}
  cached=fallback.read(song,'ncmzh')
- if not cached:return {}
+ if not cached or str(cached[0])!=str(track_id):return {}
  try:
   rows=json.loads(cached[1])
   return {int(k):(v[0],v[1]) for k,v in rows.items() if k.isdigit() and isinstance(v,list) and len(v)==2 and all(isinstance(s,str) for s in v)}
  except (AttributeError,ValueError,RecursionError):return {}
 
-def select(key,txt,lines,target_id,song,tm,role,pages):
+def select(key,txt,lines,target_id,song,tm,role,pages,provider=None,folder=None):
  target=CODES[target_id];name=NAMES[target_id]
  by_key={};result={};originals={};language=''
  if txt:
@@ -93,8 +93,8 @@ def select(key,txt,lines,target_id,song,tm,role,pages):
     val=(node.text or '')+''.join(('' if role(c)=='x-bg' else ''.join(c.itertext()))+(c.tail or '') for c in node)
     if val.strip():by_key[lid]=(rank,val,code)
   for body in root.findall('.//{*}body'):visit(body,language)
- extra=sidecar(song,target)
- saved_zh=matched_zh(song) if target.startswith('zh') else {}
+ extra=sidecar(song,target,folder)
+ saved_zh=matched_zh(song,key) if provider=='网易云音乐' and target.startswith('zh') else {}
  by_time={};used=set();hidden=0
  for line in lines:
   start=line[0];raw=''.join(x[0] for x in line[3])

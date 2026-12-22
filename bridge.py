@@ -144,12 +144,13 @@ def pages(begin,end,word,notes):
 def display_rows(lines):
  previous=None
  for line in lines:
-  if previous is not None and line[0]-previous>=6000:
-   yield previous+950,line[0],False,[],2.,0
+  if previous is not None and line[0]-previous>=3000:
+   hold=950 if line[0]-previous>=6000 else 450
+   yield previous+hold,line[0],False,[],2.,0
   yield from pages(*line)
   previous=line[1]
-def translations(key,txt,lines,target_id=0,song=None):
- return translation.select(key,txt,lines,target_id,song,tm,role,pages)
+def translations(key,txt,lines,target_id=0,song=None,provider=None,folder=None):
+ return translation.select(key,txt,lines,target_id,song,tm,role,pages,provider,folder)
 
 @lru_cache(2)
 def language_font(name):
@@ -253,9 +254,20 @@ def configure(style):
   sub_cn=cn;sub_en=font('SegUIVar.ttf',80,[650,28]) if not face else en
   metrics.cache_clear();sprite.cache_clear();sub_sprite.cache_clear()
  layout_style=style
-def load(song,style=0,active=lambda:True,network=False,prior=None):
+def validate_holds(row):
+ # Some YRC files attach a missing instrumental section to consecutive
+ # syllables. Keep the line, but do not animate those corrupt timings.
+ begin,end,word,notes=row
+ if not word or end-begin<9000 or len(notes)<5:return row
+ def extended(n):
+  return n[2]-n[1]>=4000 and len(n[0].strip())==1
+ if any(extended(a) and extended(b) for a,b in zip(notes,notes[1:])):
+  return begin,end,False,[("".join(n[0] for n in notes),begin,end,0.)]
+ return row
+
+def load(song,style=0,active=lambda:True,network=False,prior=None,player=''):
  import sources as src
- if song[3]<=1:return
+ if song[3]<=1 or not active():return
  best=None
  def offer(key,body,provider,kind):
   nonlocal best
@@ -266,69 +278,54 @@ def load(song,style=0,active=lambda:True,network=False,prior=None):
    lines=parse(xml) if xml else fallback.parse(body,song[3])
    if not lines or not 0<=lines[0][0]<song[3] or len(lines)>1500 or lines[-1][0]>song[3]+1000:return False
    if any(not 0<=row[0]<row[1]<86400000 for row in lines):return False
-   word=any(row[2] for row in lines)
-   if provider=='AMLL' and not word:return False
-   rank=(word,{'本地文件':4,'AMLL':3,'网易云音乐':2,'LRCLIB':1}[provider])
-   if best is None or rank>best[0]:best=rank,str(key),provider,lines,xml
+   if kind=='yrc':lines=[validate_holds(row) for row in lines]
+   mode='逐字' if any(row[2] for row in lines) else '逐行'
+   best=str(key),mode,provider,lines,xml
    return True
   except (ET.ParseError,ValueError,OverflowError,KeyError,IndexError,TypeError,RecursionError):return False
- def words():return best and best[0][0]
- if active():
-  for ext,body in src.local(song):
-   offer(hashlib.sha256(body.encode()).hexdigest()[:8],body,'本地文件',ext)
-   if words():break
-  for name in ('amll','ncm'):
-   if words() or not src.enabled(name):continue
-   saved=fallback.read(song,name)
-   if saved:offer(*saved,'AMLL' if name=='amll' else '网易云音乐','ttml' if name=='amll' else 'yrc')
- fresh_translation=False
- if network and not words() and active():
-  data=src.fetch(song,'amll',active,None)
-  if data:offer(*data,'AMLL','ttml')
-  if not words():
-   had_lyrics=fallback.read(song,'ncm') if src.enabled('ncm') else None
-   data=src.fetch(song,'ncm',active)
-   if data:
-    fresh_translation=not had_lyrics and translation.index(style)<2 and bool(fallback.read(song,'ncmzh'))
-    offer(*data,'网易云音乐','yrc')
-    if not words():
-     extra=src.fetch(song,'amll',active,None,data[0])
-     if extra:offer(*extra,'AMLL','ttml')
- if not best and active() and not fallback.DISABLE.exists():
-  hit=fallback.fetch(song,active) if network else fallback.read(song,'lrc')
-  if hit and not fallback.DISABLE.exists():offer(*hit,'LRCLIB','lrc')
+
+ def local(folder=None):
+  for ext,body in src.local(song,folder):
+   label=player+' 本地文件' if folder else '本地文件'
+   if offer(hashlib.sha256(body.encode()).hexdigest()[:8],body,label,ext):return True
+  return False
+
+ def provided(name,online):
+  if not active() or not src.enabled(name):return
+  data=fallback.read(song,name)
+  if not data and online:data=src.fetch(song,name,active)
+  if data:
+   if name=='ncm':offer(*data,'网易云音乐','yrc')
+   else:offer(*data,'AMLL','ttml')
+
+ # Choose the first usable score, never rank another source above it by granularity.
+ folder=src.player_folder(player)
+ if folder and not local(folder):folder=None
+ netease=player=='网易云音乐'
+ if not best and netease:provided('ncm',network)
+ if not best:local()
+ names=('amll',) if netease else ('amll','ncm')
+ for name in names:
+  if not best:provided(name,False)
+ if not best and not fallback.DISABLE.exists():
+  hit=fallback.read(song,'lrc')
+  if hit:offer(*hit,'LRCLIB','lrc')
+ if not best and network:
+  for name in names:
+   if not best:provided(name,True)
+  if not best and active() and not fallback.DISABLE.exists():
+   hit=fallback.fetch(song,active)
+   if hit and not fallback.DISABLE.exists():offer(*hit,'LRCLIB','lrc')
  if not best or not active():return None
- rank,key,provider,lines,xml=best
- mode='逐字' if rank[0] else '逐行'
- if prior==(key,mode,provider) and not fresh_translation:return None
+ key,mode,provider,lines,xml=best
+ if prior==(key,mode,provider):return None
  with render_lock:
   if not active():return None
   configure(style)
   try:
    lang=translation.index(style)
    translated=not (style & (1<<24))
-   subs,source=translations(key,xml,lines,lang,song) if translated else ({}, "译文已关闭")
-   # A second locally cached file may have a translation missing from the best timeline.
-   alternatives=[]
-   if translated and provider!='AMLL' and src.enabled('amll'):
-    alt=fallback.read(song,'amll')
-    if alt:alternatives.append((*alt,'AMLL'))
-   for other_key,other_text,label in alternatives:
-    if '<!DOCTYPE' in other_text.upper():continue
-    try:
-     before=len(subs)
-     native=parse(other_text);native_subs,_=translations(other_key,other_text,native,lang)
-     by_text={}
-     for item in native:
-      if item[0] in native_subs:by_text.setdefault(fallback.fold(''.join(n[0] for n in item[3])),[]).append(item[0])
-     for item in lines:
-      name=fallback.fold(''.join(n[0] for n in item[3]))
-      hits=[i for i in by_text.get(name,()) if abs(i-item[0])<=850]
-      if name and len(hits)==1:
-       for page in pages(*item):subs.setdefault(page[0],native_subs[hits[0]])
-     if before!=len(subs):
-      source=(source+' + ' if before else '')+label+' 译文'
-    except (ET.ParseError,ValueError,KeyError,IndexError,OverflowError):pass
+   subs=translations(key,xml,lines,lang,song,provider,folder)[0] if translated else {}
    packet=layout(lines,subs)
   except (ValueError,OverflowError,struct.error,KeyError,IndexError,ZeroDivisionError,ET.ParseError,RecursionError):return None
  return key,mode,len(lines),packet,provider,cadence(lines)
@@ -498,7 +495,8 @@ async def follow(link,signals):
    newtoken=getattr(session,'serial',0)
    boundary=source!=newsource or token!=newtoken
    if boundary:nextMeta=0
-   apple=newsource.lower().startswith('appleinc.applemusicwin_')
+   player,_,known=sources.player(newsource)
+   apple=player=='Apple Music'
    if hasattr(link,'command') and await link.command(session):nextMeta=0
    newPanel=False
    q=session.get_timeline_properties()
@@ -532,7 +530,7 @@ async def follow(link,signals):
     nextMeta=now+1.2
     if (track!=song or boundary) and song[0] and length:
      generation+=1;source=newsource;token=newtoken
-     network=sources.player(source)[2] and fallback.safe(song) and (STATE/"network-choice.flag").exists()
+     network=known and fallback.safe(song) and (STATE/"network-choice.flag").exists()
      prior=None
      if hasattr(link,'media'):link.source=source;link.token=token
      timer=PlaybackClock(apple)
@@ -569,7 +567,7 @@ async def follow(link,signals):
      origin=f'{originName} · {mode}'
      link.publish(packet,f'{origin} · {number} 行 · ID {key} | {track[0]} · {track[1]}')
      del result,packet
-     valid=mode=='逐字' or not network
+     valid=True
      nextRetry=now+(.18 if tries==1 else 45)
     else:
      if not prior and (tries>=2 or not network):
@@ -581,7 +579,8 @@ async def follow(link,signals):
     tries+=1
     def active(g=generation,t=track,src=session):
      return g==generation and track==t and session is src and getattr(manager,'session',src) is src and (not hasattr(link,"mem") or len(link.mem)<=108 or link.mem[108]==pref)
-    pending=asyncio.create_task(asyncio.to_thread(load,track,style,active,network and tries>1,prior))
+    online=network and (tries>1 or player=='网易云音乐')
+    pending=asyncio.create_task(asyncio.to_thread(load,track,style,active,online,prior,player if known else ''))
    tick=time.perf_counter()*1000
    age=(time.time()-stamp)*1000
    state=(pos,playing,stamp)
