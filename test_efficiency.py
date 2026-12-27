@@ -157,6 +157,30 @@ async def absence():
             if track is None:stopped.set()
 
     mgr=Manager()
+    # The worker must already be scheduled when control texture rendering
+    # begins. The result then wakes the bridge without a polling timeout.
+    ready=threading.Event()
+    rendered=threading.Event()
+    class ReadyDisplay(Display):
+        def alive(self):return not rendered.is_set()
+        def media(self,track):
+            assert track and ready.wait(2)
+        def publish(self,packet,status):
+            if packet==b'complete':rendered.set()
+            elif status.startswith('重新'):raise AssertionError('unexpected bridge recovery')
+    def quick(*args):
+        ready.set()
+        return ('demo','word',1,b'complete','AMLL',(1,1))
+    async def on_completion(signals,delay=.055):
+        if rendered.is_set():return
+        await asyncio.wait_for(signals.wake.wait(),2)
+        signals.notified=True
+        signals.wake.clear()
+    with patch.object(b,'Manager',Obj(request_async=AsyncMock(return_value=mgr))),patch.object(b,'load',side_effect=quick),patch.object(b.SessionSignals,'wait',on_completion):
+        await asyncio.wait_for(b.run(ReadyDisplay()),5)
+        assert rendered.is_set()
+    print('Concurrent control drawing and immediate result notification OK')
+
     def slow(*args):
         started.set()
         stopped.wait(5)

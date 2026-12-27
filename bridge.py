@@ -723,7 +723,10 @@ async def follow(link,signals):
      except ValueError:return False  # Mapping closed while the worker was waiting.
     online=network and (tries>1 or player=='网易云音乐')
     allocate=link.reserve() if isinstance(link,Link) else bytearray
-    pending=asyncio.create_task(asyncio.to_thread(load,track,style,active,online,prior,player if known else '',getattr(session,'ncm_id',None),allocate))
+    # Start matching before the main thread draws the controls. Notify the
+    # event loop as soon as the result is ready, including during a pause.
+    pending=asyncio.get_running_loop().run_in_executor(None,load,track,style,active,online,prior,player if known else '',getattr(session,'ncm_id',None),allocate)
+    pending.add_done_callback(lambda job:signals.wake.set())
    tick=time.perf_counter()*1000
    age=(time.time()-stamp)*1000
    state=(pos,playing,stamp)
