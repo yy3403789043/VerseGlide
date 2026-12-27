@@ -3,6 +3,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <windowsx.h>
+#include <wtsapi32.h>
 #include <shellapi.h>
 #include <d3d11.h>
 #include <dxgi1_3.h>
@@ -24,7 +25,33 @@ struct SubGlyph{int id;float center;};
 struct Row{int begin,end,word,count;float width;int cut,subs,subcut;float subwidth;Letter letters[192];SubGlyph text[96];};
 static_assert(sizeof(Letter)==44);
 Row* rows=nullptr;int N=0,current=-1,offsetMs=0,atlasSize=1;Glyph glyphs[1024];
-BYTE* linkData;HANDLE mapping,helper;DWORD rev=0;
+BYTE* linkData;HANDLE mapping,helper,mediaNotice,helperJob;DWORD rev=0;
+static bool displayOff=false,sessionLocked=false,displayChanged=true;
+static bool desktopLocked(HMODULE wts){
+ if(!wts)return false;
+ auto query=(decltype(&WTSQuerySessionInformationW))GetProcAddress(wts,"WTSQuerySessionInformationW");
+ auto dispose=(decltype(&WTSFreeMemory))GetProcAddress(wts,"WTSFreeMemory");
+ LPWSTR raw=nullptr;DWORD bytes=0;
+ if(!query||!dispose||!query(WTS_CURRENT_SERVER_HANDLE,WTS_CURRENT_SESSION,WTSSessionInfoEx,&raw,&bytes))return false;
+ auto info=(WTSINFOEXW*)raw;
+ bool lockedNow=info&&bytes>=sizeof(*info)&&info->Level==1&&info->Data.WTSInfoExLevel1.SessionFlags==WTS_SESSIONSTATE_LOCK;
+ dispose(raw);return lockedNow;
+}
+// In an explicit diagnostic run on a locked desktop, sample only the test
+// window's own DC. The lock screen hides it from desktop capture.
+static bool auditBoardOnly=false;
+static PVOID volatile auditBoard=nullptr;
+static const GUID sessionDisplay={0x2b84c20e,0xad23,0x4ddf,{0x93,0xdb,0x05,0xff,0xbd,0x7e,0xfc,0xa5}};
+static void waitForMedia(DWORD ms){
+ MsgWaitForMultipleObjectsEx(mediaNotice?1:0,mediaNotice?&mediaNotice:nullptr,ms,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+}
+static double displayInterval(HMONITOR monitor){
+ MONITORINFOEXW info={};info.cbSize=sizeof(info);
+ DEVMODEW mode={};mode.dmSize=sizeof(mode);
+ if(monitor&&GetMonitorInfoW(monitor,&info)&&EnumDisplaySettingsW(info.szDevice,ENUM_CURRENT_SETTINGS,&mode)
+   &&mode.dmDisplayFrequency>1)return 1000./fmax(60.,fmin(240.,double(mode.dmDisplayFrequency)));
+ return 1000./60;
+}
 wchar_t statusText[512]=L"正在连接播放器";
 double clockAt=0,clockPos=0,rate=0;
 double freq; double timeMs(){LARGE_INTEGER t;QueryPerformanceCounter(&t);return t.QuadPart*1000.0/freq;}
@@ -37,8 +64,20 @@ int W,H;float unit=76,black=0;HWND win;bool run=true,paused=false,locked=false,b
 #include "options.h"
 POINT grip;HANDLE stopEvent;volatile LONG light=0,box=800,lum=0;
 NOTIFYICONDATA tray={};UINT shellReady=RegisterWindowMessageW(L"TaskbarCreated");FILE* logFile;
+static bool launchReplacement(const wchar_t* mode=L"--restart-from");
+static ULONGLONG graphicsRetryAfter=0;
 void fail(HRESULT hr,const char* reason){
- if(SUCCEEDED(hr))return;char msg[1024];snprintf(msg,sizeof(msg),"%s (0x%08lx)",reason,(long)hr);
+ if(SUCCEEDED(hr))return;
+ if(!logFile&&!exporting&&win&&GetTickCount64()>=graphicsRetryAfter&&
+    (hr==DXGI_ERROR_DEVICE_REMOVED||hr==DXGI_ERROR_DEVICE_RESET||hr==DXGI_ERROR_DRIVER_INTERNAL_ERROR||hr==DXGI_ERROR_DEVICE_HUNG)){
+  // The old textures and their upload handles may be gone. Recover the
+  // complete session once, never enter a crash/restart loop on a bad driver.
+  if(launchReplacement(L"--recover-display-from")){
+   if(tray.hWnd)Shell_NotifyIcon(NIM_DELETE,&tray);
+   ExitProcess(0);
+  }
+ }
+ char msg[1024];snprintf(msg,sizeof(msg),"%s (0x%08lx)",reason,(long)hr);
  if(logFile){fprintf(logFile,"%s\n",msg);fflush(logFile);}else if(!exporting)MessageBoxA(NULL,msg,"VerseGlide",MB_ICONERROR);else fprintf(stderr,"%s\n",msg);
  ExitProcess(2);
 }
@@ -47,6 +86,21 @@ ID3D11Device *dev;ID3D11DeviceContext *ctx;IDXGISwapChain2* chain;ID3D11RenderTa
 IDCompositionDevice* dcomp;IDCompositionTarget *target;IDCompositionVisual *visual;HANDLE frameReady;
 struct Vertex{float x,y,u,v,opacity,blur,head,glow,night,trim,focus,pad;};
 Vertex vertices[6*((192+96)*4+80)];int vc;
+#ifdef BUNDLED
+struct Compiled {
+ void* data;DWORD size;
+ void* GetBufferPointer(){return data;}
+ DWORD GetBufferSize(){return size;}
+ void Release(){}
+};
+Compiled* compile(const char* entry,const char*){
+ HRSRC handle=FindResourceW(nullptr,MAKEINTRESOURCEW(*entry=='v'?103:104),RT_RCDATA);
+ if(!handle)fail(E_FAIL,"shader");
+ static Compiled buffers[2];auto blob=&buffers[*entry=='v'?0:1];
+ blob->data=LockResource(LoadResource(nullptr,handle));blob->size=SizeofResource(nullptr,handle);
+ return blob;
+}
+#else
 const char* shader=R"(
 struct V{float4 xyuv:POSITION;float4 val:TEXCOORD0;float4 param:TEXCOORD1;};
 struct P{float4 pos:SV_Position;float2 uv:TEXCOORD0;float4 val:TEXCOORD1;float4 param:TEXCOORD2;};
@@ -174,6 +228,7 @@ ID3DBlob* compile(const char*entry,const char*model){
  ID3DBlob *code=0,*err=0;HRESULT hr=D3DCompile(shader,strlen(shader),0,0,0,entry,model,D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&code,&err);
  fail(hr,err?(char*)err->GetBufferPointer():"shader");return code;
 }
+#endif
 DWORD geometry=0;
 void buffer(){
  geometry++;
@@ -185,7 +240,12 @@ void buffer(){
  OK(dev->CreateRenderTargetView(back,0,&rt));D3D11_VIEWPORT vp={0,0,(float)W,(float)H,0,1};ctx->RSSetViewports(1,&vp);
 }
 void initGPU(){
- OK(D3D11CreateDevice(0,D3D_DRIVER_TYPE_HARDWARE,0,D3D11_CREATE_DEVICE_BGRA_SUPPORT,0,0,D3D11_SDK_VERSION,&dev,0,&ctx));
+ // Allow the tray and lyrics to work on a remote desktop without a hardware adapter.
+ // This overlay has one render thread. Avoid speculative driver workers.
+ UINT flags=D3D11_CREATE_DEVICE_BGRA_SUPPORT|D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS;
+ HRESULT created=D3D11CreateDevice(0,D3D_DRIVER_TYPE_HARDWARE,0,flags,0,0,D3D11_SDK_VERSION,&dev,0,&ctx);
+ if(FAILED(created))created=D3D11CreateDevice(0,D3D_DRIVER_TYPE_HARDWARE,0,D3D11_CREATE_DEVICE_BGRA_SUPPORT,0,0,D3D11_SDK_VERSION,&dev,0,&ctx);
+ if(FAILED(created))OK(D3D11CreateDevice(0,D3D_DRIVER_TYPE_WARP,0,D3D11_CREATE_DEVICE_BGRA_SUPPORT,0,0,D3D11_SDK_VERSION,&dev,0,&ctx));
  if(!exporting){
  IDXGIDevice *dx;IDXGIAdapter *ad;IDXGIFactory2 *factory;IDXGISwapChain1* s;
  OK(dev->QueryInterface(__uuidof(IDXGIDevice),(void**)&dx));OK(dx->GetAdapter(&ad));OK(ad->GetParent(__uuidof(IDXGIFactory2),(void**)&factory));
@@ -240,6 +300,18 @@ void startBridge(){
  mapping=CreateFileMappingW(INVALID_HANDLE_VALUE,0,PAGE_READWRITE,0,4096+2*1024*1024,name);
  linkData=(BYTE*)MapViewOfFile(mapping,FILE_MAP_ALL_ACCESS,0,0,0);
  if(!linkData)fail(E_FAIL,"shared memory");
+ swprintf(name,64,L"Local\\VerseGlideChange%lu",GetCurrentProcessId());
+ mediaNotice=CreateEventW(nullptr,FALSE,FALSE,name);
+ // This private job contains only our bridge and its own media helper.
+ // If the overlay dies, neither may remain running or keep the bundle busy.
+ helperJob=CreateJobObjectW(nullptr,nullptr);
+ if(helperJob){
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION info={};
+  info.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  if(!SetInformationJobObject(helperJob,JobObjectExtendedLimitInformation,&info,sizeof(info))){
+   CloseHandle(helperJob);helperJob=nullptr;
+  }
+ }
  sendStyle();
 }
 #ifdef BUNDLED
@@ -257,8 +329,14 @@ static void launchBridge(double now){
 #endif
  swprintf(cmd,4096,L"\"%ls\" -I -B -X utf8 \"%ls\\bridge.py\" %lu",exe,root,GetCurrentProcessId());
  STARTUPINFOW st={};st.cb=sizeof(st);PROCESS_INFORMATION pi={};
- if(!CreateProcessW(exe,cmd,0,0,FALSE,CREATE_NO_WINDOW,0,root,&st,&pi)){
+ if(!CreateProcessW(exe,cmd,0,0,FALSE,CREATE_NO_WINDOW|CREATE_SUSPENDED,0,root,&st,&pi)){
   retryBridge(now,GetLastError(),true);return;
+ }
+ // Some hosts restrict nested jobs. The bridge's parent check still works there.
+ if(helperJob)AssignProcessToJobObject(helperJob,pi.hProcess);
+ if(ResumeThread(pi.hThread)==(DWORD)-1){
+  DWORD err=GetLastError();TerminateProcess(pi.hProcess,1);
+  CloseHandle(pi.hProcess);CloseHandle(pi.hThread);retryBridge(now,err,true);return;
  }
  CloseHandle(pi.hThread);helper=pi.hProcess;launchedAt=now;
 }
@@ -277,14 +355,15 @@ void watchBridge(double now){
   playerID[0]=playerLabel[0]=0;sessionToken=0;rev=uiRev=duration=songNo=0;clockAt=clockPos=rate=playTime=0;
   current=-1;N=0;free(rows);rows=nullptr;
   ID3D11ShaderResourceView* none[3]={};
-  ctx->PSSetShaderResources(0,3,none);
+  if(ctx)ctx->PSSetShaderResources(0,3,none);
   canSeek=false;emptyAt=leaveAt=opacity=0;titlePhase=1;dirAge=0;
   InterlockedExchange(&wantMeter,0);geometry++;
   if(pressed){pressed=0;if(GetCapture()==win)ReleaseCapture();}
   retryBridge(now,code,false);
  }
  if(!helper&&now>=nextLaunch)launchBridge(now);
- if(helper&&recovering&&rev&&!(rev&1)){
+ DWORD acknowledged=*(volatile DWORD*)linkData;
+ if(helper&&recovering&&acknowledged&&!(acknowledged&1)){
   recovering=false;bridgeDiagnostic("ready",0,0);
  }
 }
@@ -340,7 +419,7 @@ void update(){
   for(int z=0;z<r.count;z++)if((unsigned)r.letters[z].id>=glyphCount)return;
  }
  if(src!=end||seq[0]!=id)return;
- D3D11_TEXTURE2D_DESC t={};t.Width=t.Height=dim;t.ArraySize=1;t.Format=DXGI_FORMAT_R8G8B8A8_UNORM;t.SampleDesc.Count=1;t.BindFlags=D3D11_BIND_SHADER_RESOURCE|D3D11_BIND_RENDER_TARGET;t.MiscFlags=D3D11_RESOURCE_MISC_GENERATE_MIPS;
+ D3D11_TEXTURE2D_DESC t={};t.Width=t.Height=dim;t.MipLevels=3;t.ArraySize=1;t.Format=DXGI_FORMAT_R8G8B8A8_UNORM;t.SampleDesc.Count=1;t.BindFlags=D3D11_BIND_SHADER_RESOURCE|D3D11_BIND_RENDER_TARGET;t.MiscFlags=D3D11_RESOURCE_MISC_GENERATE_MIPS;
  ID3D11Texture2D* texture;OK(dev->CreateTexture2D(&t,0,&texture));ctx->UpdateSubresource(texture,0,0,src,dim*4,0);
  ID3D11ShaderResourceView *srv;OK(dev->CreateShaderResourceView(texture,0,&srv));ctx->GenerateMips(srv);ctx->PSSetShaderResources(0,1,&srv);texture->Release();srv->Release();
  if(seq[0]==id){
@@ -373,6 +452,20 @@ float sweep(const Row& r,float t,int line){
  return prev;
 }
 #include "surface.h"
+// Release only after a sustained absence of media, never between adjacent songs.
+template<class T> void releaseGPUObject(T*& obj){if(obj){obj->Release();obj=nullptr;}}
+void releaseIdleGPU(){
+ InterlockedExchange(&glassEnabled,0);
+ ctx->ClearState();
+ visual->SetContent(nullptr);target->SetRoot(nullptr);dcomp->Commit();
+ releaseGPUObject(surfaceTex);releaseGPUObject(appearanceBuffer);uploaded=0;
+ releaseGPUObject(rt);releaseGPUObject(back);releaseGPUObject(vb);
+ releaseGPUObject(visual);releaseGPUObject(target);releaseGPUObject(dcomp);
+ if(frameReady){CloseHandle(frameReady);frameReady=nullptr;}
+ releaseGPUObject(chain);
+ ctx->Flush();releaseGPUObject(ctx);releaseGPUObject(dev);
+ geometry++;
+}
 float posX=.86f;
 void paint(double ms,float bg){
  vc=0;
@@ -511,26 +604,35 @@ void paint(double ms,float bg){
 volatile LONG sampleNeeded=0;
 DWORD WINAPI sample(void*){
  HDC mem=CreateCompatibleDC(NULL);BITMAPINFO bi={};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=40;bi.bmiHeader.biHeight=-24;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;unsigned char *bits;
- HBITMAP bitmap=CreateDIBSection(mem,&bi,DIB_RGB_COLORS,(void**)&bits,0,0);if(!bitmap)return 1;HGDIOBJ old=SelectObject(mem,bitmap);SetStretchBltMode(mem,HALFTONE);SetBrushOrgEx(mem,0,0,0);
+ HBITMAP bitmap=CreateDIBSection(mem,&bi,DIB_RGB_COLORS,(void**)&bits,0,0);if(!bitmap){DeleteDC(mem);return 1;}HGDIOBJ old=SelectObject(mem,bitmap);SetStretchBltMode(mem,HALFTONE);SetBrushOrgEx(mem,0,0,0);
  int candidate=0,n=0,uiCandidate=0,uiCount=0;
  DWORD delay=100;
  do{
  if(!IsWindowVisible(win)||!sampleNeeded){delay=240;continue;}
- RECT r;if(!GetWindowRect(win,&r))break;int h=lyricHeight,w=r.right-r.left;HDC screen=GetDC(NULL);
+ RECT r;if(!GetWindowRect(win,&r))break;int h=lyricHeight,w=r.right-r.left;
+ HWND source=nullptr;
+ if(auditBoardOnly){
+  source=(HWND)InterlockedCompareExchangePointer(&auditBoard,nullptr,nullptr);
+  if(!source||!IsWindow(source)){delay=80;continue;}
+  r.left=r.top=0;
+ }
+ HDC screen=GetDC(source);
+ if(!screen){delay=160;continue;}
  if(glassEnabled&&StretchBlt(mem,0,0,40,24,screen,r.left,r.top+lyricTop,w,h,SRCCOPY)){
   GdiFlush();AcquireSRWLockExclusive(&pixelsLock);
   if(!pixelSeq||memcmp(bits,colors,sizeof(colors))){memcpy(colors,bits,sizeof(colors));InterlockedIncrement(&pixelSeq);}
   ReleaseSRWLockExclusive(&pixelsLock);
  }
- BOOL valid=StretchBlt(mem,0,0,40,12,screen,r.left+sampleX,r.top+lyricTop+h/6,box,h*2/3,SRCCOPY);GdiFlush();ReleaseDC(NULL,screen);
+ BOOL valid=StretchBlt(mem,0,0,40,12,screen,r.left+sampleX,r.top+lyricTop+h/6,box,h*2/3,SRCCOPY);GdiFlush();ReleaseDC(source,screen);
  if(valid){int sum=0;for(int i=0;i<480;i++){BYTE*p=bits+i*4;sum+=((54*p[2]+183*p[1]+19*p[0])>>8)*((i>=160&&i<320)?4:1);}
  int level=sum/960;InterlockedExchange(&lum,level);int state=level>=239?1:level<228?0:(int)light;
  if(state==candidate)n++;else{candidate=state;n=1;}if(n>=2)InterlockedExchange(&light,state);}
  LONG width=panelWidth;
  if(width>0){
-  screen=GetDC(NULL);
+  screen=GetDC(source);
+  if(!screen){delay=160;continue;}
   valid=StretchBlt(mem,0,0,40,12,screen,r.left+samplePanelX,r.top+samplePanelY,width,(int)(width*.227f),SRCCOPY);
-  GdiFlush();ReleaseDC(NULL,screen);
+  GdiFlush();ReleaseDC(source,screen);
   if(valid){
    int total=0;
    for(int i=0;i<480;i++){BYTE*p=bits+i*4;total+=((54*p[2]+183*p[1]+19*p[0])>>8);}
@@ -547,11 +649,11 @@ DWORD WINAPI sample(void*){
 // without changing that anchor, the desktop background sample, or mouse capture.
 #include "interaction.h"
 // Start the replacement first. A launch failure leaves the current overlay usable.
-static bool launchReplacement(){
+static bool launchReplacement(const wchar_t* mode){
  wchar_t exe[2048],args[2112];
  DWORD n=GetModuleFileNameW(nullptr,exe,2048);
  if(!n||n>=2048)return false;
- swprintf(args,2112,L"\"%ls\" --restart-from %lu",exe,GetCurrentProcessId());
+ swprintf(args,2112,L"\"%ls\" %ls %lu",exe,mode,GetCurrentProcessId());
  STARTUPINFOW si={};si.cb=sizeof(si);
  PROCESS_INFORMATION pi={};
  if(!CreateProcessW(exe,args,nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&pi))return false;
@@ -596,7 +698,18 @@ LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
  }
  case WM_CAPTURECHANGED:endEdit();return 0;
  case WM_MOUSEWHEEL:if(locked||manipulating())return 0;if(hot==1)volume(GET_WHEEL_DELTA_WPARAM(w)>0?1:-1);else{resize(unit*powf(1.08f,GET_WHEEL_DELTA_WPARAM(w)/120.f),false);savePrefs();}return 0;
- case WM_DISPLAYCHANGE:if(chain&&prefsPath[0]){if(!restorePrefs())defaults();sendStyle();}return 0;
+ case WM_POWERBROADCAST:
+  if(w==PBT_POWERSETTINGCHANGE&&l){
+   auto ev=(const POWERBROADCAST_SETTING*)l;
+   if(IsEqualGUID(ev->PowerSetting,sessionDisplay)&&ev->DataLength==sizeof(DWORD)){
+    DWORD state;memcpy(&state,ev->Data,sizeof(state));displayOff=state==0;geometry++;
+   }
+  }else if(w==PBT_APMRESUMEAUTOMATIC||w==PBT_APMRESUMESUSPEND){displayOff=false;displayChanged=true;geometry++;}
+  return TRUE;
+ case WM_WTSSESSION_CHANGE:
+  if(w==WTS_SESSION_LOCK||w==WTS_SESSION_UNLOCK){sessionLocked=w==WTS_SESSION_LOCK;geometry++;}
+  return 0;
+ case WM_DISPLAYCHANGE:displayChanged=true;if(prefsPath[0]){if(!restorePrefs())defaults();sendStyle();}return 0;
  case WM_RBUTTONUP:menu();return 0;
  case WM_CLOSE:run=false;return 0;
  case WM_ERASEBKGND:return 1;
@@ -613,7 +726,9 @@ int main(int argc,char**argv){
  SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
  if(audit)logFile=fopen("live.log","w");
  // Wait for the previous tray icon, hotkey and singleton to be released.
- if(argc==3&&!strcmp(argv[1],"--restart-from")){
+ bool displayRecovery=argc==3&&!strcmp(argv[1],"--recover-display-from");
+ if(displayRecovery)graphicsRetryAfter=GetTickCount64()+60000;
+ if(argc==3&&(displayRecovery||!strcmp(argv[1],"--restart-from"))){
   DWORD pid=strtoul(argv[2],nullptr,10);
   HANDLE old=OpenProcess(SYNCHRONIZE,FALSE,pid);
   if(old){
@@ -668,7 +783,17 @@ int main(int argc,char**argv){
    if(!setOffline(answer!=IDYES)||!setFlag(choice,true))return 2;
   }
  }
- initGPU();startBridge();
+ if(audit)initGPU();
+ HPOWERNOTIFY power=audit?nullptr:RegisterPowerSettingNotification(win,&sessionDisplay,DEVICE_NOTIFY_WINDOW_HANDLE);
+ HMODULE wts=LoadLibraryExW(L"wtsapi32.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+ auto subscribe=wts?(decltype(&WTSRegisterSessionNotification))GetProcAddress(wts,"WTSRegisterSessionNotification"):nullptr;
+ auto unsubscribe=wts?(decltype(&WTSUnRegisterSessionNotification))GetProcAddress(wts,"WTSUnRegisterSessionNotification"):nullptr;
+ bool subscribed=!audit&&subscribe&&unsubscribe&&subscribe(win,NOTIFY_FOR_THIS_SESSION);
+ bool initiallyLocked=desktopLocked(wts);
+ sessionLocked=subscribed&&initiallyLocked;
+ auditBoardOnly=audit&&argc>2&&!compare&&initiallyLocked;
+ if(logFile)fprintf(logFile,"audit-contrast=%s\n",auditBoardOnly?"test-window-DC":"desktop");
+ startBridge();
  BOOL excluded=(compare||(audit&&argc>2&&!strcmp(argv[2],"layout")))?FALSE:SetWindowDisplayAffinity(win,0x11);if(compare){SetWindowPos(win,HWND_TOPMOST,1920,175,W,H,SWP_NOACTIVATE);toggle();}
  canSample=excluded!=FALSE;if(fixedLock)setLock(true,true);
  tray.cbSize=sizeof(tray);tray.hWnd=win;tray.uID=1;tray.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;tray.hIcon=(HICON)LoadImageW(instance,MAKEINTRESOURCEW(101),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED);if(!tray.hIcon)tray.hIcon=LoadIcon(NULL,IDI_APPLICATION);tray.uCallbackMessage=WM_APP+7;wcscpy(tray.szTip,UiLang::tr(L"词漾 · VerseGlide · 右键打开设置与解锁"));Shell_NotifyIcon(NIM_ADD,&tray);
@@ -682,13 +807,26 @@ int main(int argc,char**argv){
  double lastVisual=-1,lastRate=-1;
  float lastBlack=-1;
  int previousControl=-1;
- double settleAt=0;
+ double settleAt=0,idleSince=0,scenarioStart=-1;
+ HMONITOR display=nullptr;
  while(run){
-  DWORD result=ready?WAIT_OBJECT_0:MsgWaitForMultipleObjectsEx(1,&frameReady,250,QS_ALLINPUT,MWMO_INPUTAVAILABLE);MSG msg;
+  DWORD result=ready||!chain||!frameReady?WAIT_OBJECT_0:MsgWaitForMultipleObjectsEx(1,&frameReady,250,QS_ALLINPUT,MWMO_INPUTAVAILABLE);MSG msg;
   while(PeekMessage(&msg,0,0,0,PM_REMOVE)){if(msg.message==WM_QUIT)run=false;TranslateMessage(&msg);DispatchMessage(&msg);}
-  if(!run)break;if(result!=WAIT_OBJECT_0)continue;
+  if(!run)break;
+  if(!audit&&(sessionLocked||displayOff)){
+   // Continue following the transport; do not render or sample a hidden desktop.
+   InterlockedExchange(&sampleNeeded,0);InterlockedExchange(&wantMeter,0);
+   double hiddenNow=timeMs();
+   if(hiddenNow>=check){watchBridge(hiddenNow);check=hiddenNow+800;}
+   ready=true;prevStats={};basis={};due=last=hiddenNow;
+   MsgWaitForMultipleObjectsEx(0,nullptr,800,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+   continue;
+  }
+  if(result==WAIT_TIMEOUT&&dev)OK(dev->GetDeviceRemovedReason());
+  if(result==WAIT_FAILED&&frameReady){CloseHandle(frameReady);frameReady=nullptr;}
+  if(result!=WAIT_OBJECT_0)continue;
     double lead=due-timeMs();
-  if(clockTimer&&lead>.10&&lead<19){LARGE_INTEGER delay;delay.QuadPart=-(long long)(lead*10000);SetWaitableTimer(clockTimer,&delay,0,0,0,FALSE);WaitForSingleObject(clockTimer,20);}
+  if(chain&&clockTimer&&lead>.10&&lead<19){LARGE_INTEGER delay;delay.QuadPart=-(long long)(lead*10000);SetWaitableTimer(clockTimer,&delay,0,0,0,FALSE);WaitForSingleObject(clockTimer,20);}
   double now=timeMs(),elapsed=now-start;
     due+=interval;
   if(due<now+.45*interval)due+=interval*ceil((now+.45*interval-due)/interval);
@@ -708,6 +846,42 @@ int main(int argc,char**argv){
   if(now>=check){
    check=now+240;
    watchBridge(now);
+   if(chain){
+    HMONITOR screen=MonitorFromWindow(win,MONITOR_DEFAULTTONEAREST);
+    if(displayChanged||display!=screen){
+     display=screen;displayChanged=false;interval=displayInterval(screen);
+     prevStats={};basis={};due=now+interval;
+    }
+   }
+  }
+  // Opening settings or waiting in the tray needs no GPU device. Start it
+  // when the bridge publishes a real track, before uploading either texture.
+  if(!audit){
+   auto media=(volatile DWORD*)linkData;
+   bool hasTrack=media[9]!=0||media[15]!=0;
+   if(hasTrack||visible||duration||N||manipulating())idleSince=0;
+   else if(!idleSince)idleSince=now;
+   if(chain&&idleSince&&now-idleSince>15000){
+    releaseIdleGPU();ready=false;prevStats={};basis={};
+   }
+   if(!chain){
+    if(!hasTrack){
+     DWORD status=media[0];
+     if(helper&&status&&!(status&1)&&status!=rev&&!media[22]){
+      MemoryBarrier();memcpy(statusText,linkData+128,1024);statusText[511]=0;MemoryBarrier();
+      if(status==media[0]){
+       rev=status;
+       if(settingsOpen&&Sheet::tab>=2)Sheet::draw();
+      }
+     }
+     waitForMedia(mediaNotice?250:100);
+     continue;
+    }
+    initGPU();idleSince=0;
+    display=MonitorFromWindow(win,MONITOR_DEFAULTTONEAREST);
+    interval=displayInterval(display);displayChanged=false;
+    now=timeMs();elapsed=now-start;due=now+interval;
+   }
   }
   DWORD oldRev=rev,oldUi=uiRev;
   if(helper)update();
@@ -727,6 +901,12 @@ int main(int argc,char**argv){
   double visual=playTime+offsetMs;
   bool show=duration>0;
   bool demo=audit&&!compare&&argc>2;
+  if(demo){
+   // Scripted pointer motion must start over the lyrics, before moving
+   // onto the controls. Startup latency is measured separately by the test.
+   if(scenarioStart<0&&(duration||elapsed>4000))scenarioStart=now;
+   elapsed=scenarioStart<0?0:now-scenarioStart;
+  }
   if(demo&&N&&!strcmp(argv[2],"intro"))visual=rows[0].begin*.55;
   if(demo&&N&&!strcmp(argv[2],"outro"))visual=rows[N-1].end+15000;
   POINT mouse;GetCursorPos(&mouse);ScreenToClient(win,&mouse);
@@ -779,11 +959,12 @@ int main(int argc,char**argv){
 
   if(layoutTest)stage=1;
   if(!layoutTest&&audit&&argc>2&&stage<3&&elapsed>1200+stage*1650){
-   if(board){DestroyWindow(board);board=NULL;}
+   if(board){InterlockedExchangePointer(&auditBoard,nullptr);DestroyWindow(board);board=NULL;}
    if(stage<2){
     RECT q;GetWindowRect(win,&q);
     board=CreateWindowEx(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"STATIC",L"",WS_POPUP|(stage==0?SS_GRAYRECT:SS_WHITERECT),q.left,q.top,W,H,NULL,0,instance,0);
     SetWindowPos(board,win,q.left,q.top,W,H,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    if(auditBoardOnly&&board){UpdateWindow(board);InterlockedExchangePointer(&auditBoard,board);}
    }
    stage++;
   }
@@ -816,7 +997,7 @@ int main(int argc,char**argv){
   }
   if(!audit&&unchanged&&still){
    ready=true;
-   MsgWaitForMultipleObjectsEx(0,nullptr,visible?(rate||expanded||manipulating()?28:80):180,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+   waitForMedia(visible?(rate||expanded||manipulating()?28:80):180);
    continue;
   }
   ready=false;painted=rev;paintedUI=uiRev;lastGeometry=geometry;lastTop=lyricTop;
@@ -829,7 +1010,7 @@ int main(int argc,char**argv){
    FILE* auditImage=fopen("verify.bgra","wb");if(auditImage){fwrite(&W,4,1,auditImage);fwrite(&H,4,1,auditImage);for(int y=0;y<H;y++)fwrite((BYTE*)m.pData+y*m.RowPitch,1,W*4,auditImage);fclose(auditImage);}
    ctx->Unmap(readback,0);
   }
-  OK(chain->Present(0,0));chain->GetFrameStatistics(&prevStats);
+  OK(chain->Present(0,0));if(FAILED(chain->GetFrameStatistics(&prevStats)))prevStats={};
   // Diagnostics: report the cue actually presented, even when static frames are skipped.
   bool cue=lyricsOn&&current>=0&&current<N;
   *(volatile DWORD*)(linkData+120)=cue?current+1:0;
@@ -837,8 +1018,17 @@ int main(int argc,char**argv){
   *(volatile DWORD*)(linkData+96)=++presents;
   if(audit&&elapsed>(compare?22500:layoutTest?3700:7200))run=false;
  }
- closePanel();releaseHook();SetEvent(stopEvent);WaitForSingleObject(worker,1000);WaitForSingleObject(meterWorker,1000);CloseHandle(meterWorker);CloseHandle(worker);UnregisterHotKey(win,33);Shell_NotifyIcon(NIM_DELETE,&tray);DestroyWindow(win);CloseHandle(one);
+ InterlockedExchange((LONG*)(linkData+84),1);
+ if(subscribed)unsubscribe(win);
+ if(wts)FreeLibrary(wts);
+ if(power)UnregisterPowerSettingNotification(power);
+ if(mediaNotice)CloseHandle(mediaNotice);
+ closePanel();releaseHook();SetEvent(stopEvent);WaitForSingleObject(worker,1000);WaitForSingleObject(meterWorker,1000);CloseHandle(meterWorker);CloseHandle(worker);UnregisterHotKey(win,33);Shell_NotifyIcon(NIM_DELETE,&tray);DestroyWindow(win);
+ if(helper)WaitForSingleObject(helper,1000);
+ if(helperJob)CloseHandle(helperJob);
+ if(helper)WaitForSingleObject(helper,450);
+ CloseHandle(one);
 
- if(logFile)fclose(logFile);if(helper)CloseHandle(helper);CloseHandle(clockTimer);UnmapViewOfFile(linkData);CloseHandle(mapping);
+ if(logFile)fclose(logFile);if(helper)CloseHandle(helper);if(clockTimer)CloseHandle(clockTimer);UnmapViewOfFile(linkData);CloseHandle(mapping);
  return 0;
 }

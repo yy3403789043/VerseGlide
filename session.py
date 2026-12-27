@@ -116,6 +116,13 @@ class Manager:
   try:return await asyncio.wait_for(self.ack,4)
   except asyncio.TimeoutError:
    self.proc.terminate();return False
+ async def wait_for_session(self):
+  # listen() is the sole event-loop writer. A new session can wake the
+  # idle bridge immediately, with a timeout for preferences and shutdown.
+  if self.session is not None or self.reader.done():return
+  self.ready.clear()
+  try:await asyncio.wait_for(self.ready.wait(),.4)
+  except asyncio.TimeoutError:pass
  def get_sessions(self):
   if self.reader.done():raise ConnectionError('Windows session host disconnected')
   return [self.session] if self.session else []

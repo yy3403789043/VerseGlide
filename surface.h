@@ -32,11 +32,12 @@ void drawSurface(bool active){
  next.extra[0]=look.autoColor;next.extra[1]=look.frost*.01f;
  next.extra[2]=glass&&uploaded?1:0;next.extra[3]=look.blur*.01f;
  static ColorParams last={};
- if(!appearanceBuffer){
+ bool createdBuffer=!appearanceBuffer;
+ if(createdBuffer){
   D3D11_BUFFER_DESC desc={};desc.ByteWidth=sizeof(next);desc.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
   OK(dev->CreateBuffer(&desc,0,&appearanceBuffer));ctx->PSSetConstantBuffers(0,1,&appearanceBuffer);
  }
- if(memcmp(&next,&last,sizeof(last))){ctx->UpdateSubresource(appearanceBuffer,0,0,&next,0,0);last=next;}
+ if(createdBuffer||memcmp(&next,&last,sizeof(last))){ctx->UpdateSubresource(appearanceBuffer,0,0,&next,0,0);last=next;}
  if(active&&look.surface&&look.alpha)shape(0,lyricTop,W,lyricHeight,1,4);
 }
 void drawOutline(){

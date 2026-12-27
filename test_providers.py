@@ -74,7 +74,7 @@ def run():
              patch.multiple(f,ROOT=root/'songs',OFF=root/'off',DISABLE=root/'no-lrc',pause=0,hold={}), \
              patch.multiple(src,FOLDER=root/'lyrics',NCM=root/'no-ncm',AMLL=root/'no-amll',hold={},cooldown={}), \
              patch.object(src,'index',return_value=INDEX), \
-             patch.object(src.urllib.request,'urlopen',side_effect=api) as http:
+             patch.object(src.transport,'urlopen',side_effect=api) as http:
             assert not src.file_for(('Window','Other','Studio',15000),alternate=True)
             assert not src.file_for(('Window','Lantern','Live',15000),alternate=True)
             assert not src.file_for(('Window (Live)','Lantern','Studio',15000),alternate=True)

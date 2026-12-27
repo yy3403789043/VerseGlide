@@ -1,5 +1,5 @@
 """Provider selection. Query only by public metadata, never send file locations or audio."""
-import io,gzip,json,os,re,time,threading,functools,urllib.request,urllib.parse,urllib.error
+import io,gzip,json,os,re,time,threading,functools,transport,urllib.parse,urllib.error
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import fallback as f
@@ -128,10 +128,31 @@ def timed(body,d):
    emit(start,end,spans,text)
  if len(parent):return ET.tostring(root,encoding='unicode')
 
+class TitleIndex:
+ # Each top-level key starts on a new line. Keep the UTF-8 bytes, parse
+ # only the matching postings, and never retain thousands of Python lists.
+ def __init__(self,raw):self.raw=raw
+ def get(self,key,default=None):
+  prefix=b'\n'+json.dumps(key,ensure_ascii=False).encode()+b':'
+  start=self.raw.find(prefix)
+  if start<0:return default
+  start+=len(prefix)
+  end=self.raw.find(b'\n',start)
+  if end<0:return default
+  try:
+   values=json.loads(self.raw[start:end].removesuffix(b','))
+   return values if isinstance(values,list) else default
+  except (ValueError,RecursionError):return default
+
 @functools.lru_cache(1)
 def index():
- try:return json.loads(gzip.decompress(INDEX.read_bytes()))
- except (ValueError,OSError):return {}
+ try:
+  with gzip.open(INDEX,'rb') as f:raw=f.read(24*1024*1024+1)
+  if len(raw)>24*1024*1024:return {}
+  if raw.startswith(b'{\n"') and raw.endswith(b'\n}'):return TitleIndex(raw)
+  data=json.loads(raw)  # Older builds / source checkouts
+  return data if isinstance(data,dict) else {}
+ except (ValueError,OSError,EOFError,RecursionError):return {}
 def file_for(song,apple_id=None,ncm_id=None,alternate=False):
  t,a,album,d=song
  if not a:return
@@ -195,9 +216,9 @@ def enabled(provider):return not (AMLL if provider=='amll' else NCM).exists()
 def get(provider,url,active):
  global requests,received
  if f.OFF.exists() or not enabled(provider) or not active():return
- req=urllib.request.Request(url,headers={'User-Agent':'VerseGlide/0.1 (desktop player)','Accept-Encoding':'gzip'})
+ req=transport.request(url,headers={'User-Agent':'VerseGlide/0.1 (desktop player)','Accept-Encoding':'gzip'},active=active)
  requests+=1
- with urllib.request.urlopen(req,timeout=3.5) as r:
+ with transport.urlopen(req,timeout=3.5) as r:
   data=r.read(768*1024+1);received+=len(data)
   if len(data)>768*1024:raise ValueError('size')
   if r.headers.get('Content-Encoding','')=='gzip':
@@ -263,13 +284,14 @@ def fetch(song,provider,active,apple_id=None,ncm_id=None):
     body=yrc if score and ('<span ' in score or not f.parse(lrc,d)) else lrc
     if not body or (body==lrc and not f.parse(body,d)):return
     result=(track,body)
-    if enabled(provider) and active():
+    if enabled(provider) and active() and not f.OFF.exists():
      pairs=existing_zh(lyrics,d,body==yrc)
      if pairs:f.save(song,'ncmzh',track,json.dumps(pairs,ensure_ascii=False,separators=(',',':')))
    if active() and enabled(provider) and not f.OFF.exists():
     f.save(song,provider,*result)
     return result
-  except (OSError,ValueError,KeyError,TypeError,AttributeError,ET.ParseError,EOFError) as e:
+  except (OSError,ValueError,KeyError,TypeError,AttributeError,ET.ParseError,EOFError,RecursionError) as e:
+   if getattr(e,'code',0)!=429 and (not active() or f.OFF.exists() or not enabled(provider)):return
    cooldown[provider]=now+(180 if getattr(e,'code',0)==429 else 45)
    hold[key]=cooldown[provider]
   finally:

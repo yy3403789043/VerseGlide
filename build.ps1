@@ -11,7 +11,7 @@ if($LASTEXITCODE){throw 'dependencies'}
 if($zig -eq 'zig' -and (Test-Path '.\.venv\Lib\site-packages\ziglang\zig.exe')){$zig='.\.venv\Lib\site-packages\ziglang\zig.exe'}
 $fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $md="$env:WINDIR\System32\WinMetadata"
-& "$fx\csc.exe" /nologo /utf8output /r:"$fx\System.Runtime.InteropServices.WindowsRuntime.dll" /optimize+ /out:SessionHost.exe /r:"$fx\System.Runtime.dll" /r:"$fx\System.Runtime.WindowsRuntime.dll" /r:"$md\Windows.Foundation.winmd" /r:"$md\Windows.Media.winmd" /r:"$md\Windows.Storage.winmd" SessionHost.cs
+& "$fx\csc.exe" /nologo /utf8output /r:"$fx\System.Runtime.InteropServices.WindowsRuntime.dll" /optimize+ /target:winexe /out:SessionHost.exe /r:"$fx\System.Runtime.dll" /r:"$fx\System.Runtime.WindowsRuntime.dll" /r:"$md\Windows.Foundation.winmd" /r:"$md\Windows.Media.winmd" /r:"$md\Windows.Storage.winmd" SessionHost.cs
 if($LASTEXITCODE){throw 'SessionHost'}
 if(!(Test-Path '.\amll.json.gz')){
  & $py -B -X utf8 update_index.py
@@ -27,6 +27,8 @@ $extra=@()
 $resources="icon.rc"
 if($Bundle){
  $resources="bundle.rc"
+ & $py -B -X utf8 shaders.py
+ if($LASTEXITCODE){throw "shaders"}
  & $py -B -X utf8 package.py
  if($LASTEXITCODE){throw "runtime"}
  $extra=@('-DBUNDLED','-lcabinet','-lbcrypt')

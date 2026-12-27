@@ -38,6 +38,11 @@ def panel(title,artist,album):
  return Image.merge('LA',(im,im.filter(ImageFilter.GaussianBlur(5)))).tobytes()
 
 def draw_secondary(im):
+ for i,tile in secondary_tiles():im.paste(tile,(i*128,380))
+
+@lru_cache(1)
+def secondary_tiles():
+ tiles=[]
  # Transport symbols are analytic GPU paths. Use supersampling for the
  # smaller static controls, with rounded terminals on every open stroke.
  import math
@@ -69,4 +74,5 @@ def draw_secondary(im):
    if i==8:
     d.line([p(-14,-16),p(16,14)],fill=0,width=45)
     stroke([(-15,-14),(15,16)],2.65)
-  im.paste(tile.resize((128,128),Image.Resampling.LANCZOS),(i*128,380))
+  tiles.append((i,tile.resize((128,128),Image.Resampling.LANCZOS)))
+ return tuple(tiles)

@@ -5,10 +5,11 @@ HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE/'lib'))
 sys.path.insert(0,str(HERE))
 from ticker import PlaybackClock
-from control import panel
+def panel(*args):
+ from control import panel as draw_panel
+ return draw_panel(*args)
 from session import Manager
 import fallback,sources,translation
-from PIL import Image,ImageFont,ImageDraw,ImageFilter
 STATE=sources.FOLDER.parent
 ROOT=sources.FOLDER
 ROOT.mkdir(exist_ok=True,parents=True)
@@ -87,19 +88,31 @@ def parse(txt):
   out.append(line)
  return out
 def family(name,size=80):
+ from PIL import ImageFont
  for face in dict.fromkeys((name,'msyhbd.ttc','msyh.ttc','simsun.ttc','segoeuib.ttf','arial.ttf')):
   try:return ImageFont.truetype(str(Path(os.environ['WINDIR'])/'Fonts'/face),size)
   except OSError:pass
  raise OSError('Windows fonts unavailable')
 def font(name,size,axes):
+ from PIL import ImageFont
  try:
   f=ImageFont.truetype(str(Path(os.environ['WINDIR'])/'Fonts'/name),size)
   f.set_variation_by_axes(axes);return f
  except (OSError,ValueError):
   return family('segoeuib.ttf' if name=='SegUIVar.ttf' else 'msyhbd.ttc',size)
-en=font('SegUIVar.ttf',80,[700,36]);cn=family('msyhbd.ttc')
+# Avoid loading rasterizers and system fonts just to sit in the tray.
+en=cn=sub_cn=sub_en=None
+def ensure_fonts():
+ global Image,ImageFont,ImageDraw,ImageFilter,en,cn,sub_cn,sub_en
+ if en is not None:return
+ from PIL import Image,ImageFont,ImageDraw,ImageFilter
+ primary=font('SegUIVar.ttf',80,[700,36])
+ cn=sub_cn=family('msyhbd.ttc')
+ sub_en=font('SegUIVar.ttf',80,[650,28])
+ en=primary
 @lru_cache(2048)
 def metrics(c):
+ if en is None:ensure_fonts()
  asian=ord(c)>0x2fff or 'CJK' in unicodedata.name(c,'')
  f=cn if asian else en
  if 0xac00<=ord(c)<=0xd7af:f=language_font('malgunbd.ttf') or f
@@ -176,16 +189,19 @@ def translations(key,txt,lines,target_id=0,song=None,provider=None,folder=None):
 
 @lru_cache(2)
 def language_font(name):
+ from PIL import ImageFont
  try:return ImageFont.truetype(str(Path(os.environ['WINDIR'])/'Fonts'/name),80)
  except OSError:return None
-sub_cn=cn
-sub_en=font('SegUIVar.ttf',80,[650,28])
-@lru_cache(16)
-def sub_sprite(c):
+def sub_font(c):
+ if sub_cn is None:ensure_fonts()
  f=sub_cn if ord(c)>0x2fff else sub_en
  if 0xac00<=ord(c)<=0xd7af:f=language_font('malgunbd.ttf') or f
  elif (0x3040<=ord(c)<=0x30ff or (translation.index(layout_style)==3 and 0x3400<=ord(c)<=0x9fff)):
   f=language_font('YuGothB.ttc') or f
+ return f
+@lru_cache(16)
+def sub_sprite(c):
+ f=sub_font(c)
  img=Image.new('L',(128,128))
  ImageDraw.Draw(img).text((64,92),c,font=f,anchor='ms',fill=255)
  return f.getlength(c)/80,Image.merge('RGBA',(img,img.filter(ImageFilter.GaussianBlur(2.45)),img.filter(ImageFilter.GaussianBlur(4.6)),img.filter(ImageFilter.GaussianBlur(9.3))))
@@ -198,7 +214,7 @@ def subtitle_run(text,glyphs):
   if not cut and x+w>COLUMN/.535-.1:cut=len(data);maxw=x;x=0.
   data.append(struct.pack('<if',i,x+.5*w));x+=w
  return len(data),cut,max(x,maxw),b''.join(data)
-def layout(lines,translations=None):
+def layout(lines,translations=None,active=None,allocate=bytearray):
  translations=translations or {}
  chars=list(dict.fromkeys(c for _,_,_,notes in lines for st,*_ in notes for c in st if not c.isspace()))
  if not 0<len(chars)<=1024:raise ValueError('glyph count')
@@ -206,14 +222,13 @@ def layout(lines,translations=None):
  if len(chars)+len(subs)>1024:subs=[];translations={}
  total=len(chars)+len(subs)
  cols=math.ceil(math.sqrt(total));dim=cols*128
- atlas=Image.new('RGBA',(dim,dim))
  glyphs={};G=bytearray();R=bytearray()
  for i,c in enumerate(chars):
-  w,img=sprite(c);x=i%cols;y=i//cols;atlas.paste(img,(x*128,y*128));glyphs[c]=(i,w)
+  w=metrics(c)[2];x=i%cols;y=i//cols;glyphs[c]=(i,w)
   G+=struct.pack('<fff',w,(x+.5)/cols,(y+.5)/cols)
  subtitles={}
  for i,c in enumerate(subs,len(chars)):
-  w,img=sub_sprite(c);x=i%cols;y=i//cols;atlas.paste(img,(x*128,y*128));subtitles[c]=(i,w)
+  w=sub_font(c).getlength(c)/80;x=i%cols;y=i//cols;subtitles[c]=(i,w)
   G+=struct.pack('<fff',w,(x+.5)/cols,(y+.5)/cols)
  count=0
  for begin,end,word,notes,widthOnScreen,cut in display_rows(lines):
@@ -234,7 +249,25 @@ def layout(lines,translations=None):
   R+=struct.pack('<iiiifiiif',begin,end,int(word),len(letters),widthOnScreen,cut,length,subcut,subwidth)+b''.join(letters)+data
   count+=1
  if not count:raise ValueError('empty score')
- return b''.join((struct.pack('<IIII',count,total,dim,len(R)),G,R,atlas.tobytes()))
+ # Write one strip at a time. A 4096x4096 atlas is 64 MiB; avoid a
+ # second full Pillow surface and an extra copy of its raw bytes.
+ if active and not active():return None
+ start=16+len(G)+len(R)
+ packet=allocate(start+dim*dim*4)
+ struct.pack_into('<IIII',packet,0,count,total,dim,len(R))
+ packet[16:16+len(G)]=G;packet[16+len(G):start]=R
+ keys=chars+subs
+ stride=dim*128*4
+ view=memoryview(packet)
+ for row in range(cols):
+  if active and not active():return None
+  strip=Image.new('RGBA',(dim,128))
+  for i in range(row*cols,min(total,(row+1)*cols)):
+   raster=sprite if i<len(chars) else sub_sprite
+   strip.paste(raster(keys[i])[1],((i%cols)*128,0))
+  view[start:start+stride]=strip.tobytes()
+  start+=stride
+ return packet
 def cadence(lines):
  # Look for a common pulse in the *whole* song, including line-only cues.
  # The opening rest itself says nothing about tempo.
@@ -257,6 +290,7 @@ render_lock=threading.Lock()
 layout_style=0
 def configure(style):
  global layout_style,en,cn,sub_cn,sub_en,COLUMN
+ ensure_fonts()
  if style==layout_style:return
  width,face=style&255,(style>>8)&255
  if translation.index(layout_style)!=translation.index(style):sub_sprite.cache_clear()
@@ -287,7 +321,7 @@ def validate_holds(row):
   return begin,end,False,[("".join(n[0] for n in notes),begin,end,0.)]
  return row
 
-def load(song,style=0,active=lambda:True,network=False,prior=None,player='',ncm_id=None):
+def load(song,style=0,active=lambda:True,network=False,prior=None,player='',ncm_id=None,allocate=bytearray):
  import sources as src
  if song[3]<=1 or not active():return
  best=None
@@ -351,20 +385,41 @@ def load(song,style=0,active=lambda:True,network=False,prior=None,player='',ncm_
    lang=translation.index(style)
    translated=not (style & (1<<24))
    subs=translations(key,xml,lines,lang,song,provider,folder)[0] if translated else {}
-   packet=layout(lines,subs)
+   packet=layout(lines,subs,active,allocate)
+   if packet is None:return None
   except (ValueError,OverflowError,struct.error,KeyError,IndexError,ZeroDivisionError,ET.ParseError,RecursionError):return None
  return key,mode,len(lines),packet,provider,cadence(lines)
+class Score(mmap.mmap):
+ # Render directly into a single, revision-specific mapping. Only publish
+ # the revision after the last pixel is ready, on the event-loop thread.
+ def __new__(cls,pid,revision,size):
+  obj=super().__new__(cls,-1,size,tagname=f'Local\\VerseGlideScore{pid}_{revision}')
+  obj.revision=revision
+  return obj
+
 class Link:
  def __init__(self,pid):
   self.mem=mmap.mmap(-1,4096+2*1024*1024,tagname='Local\\VerseGlideLive'+str(pid))
   self.pid=pid;self.score=None
-  self.rev=0;self.ui=0;self.seq=0;self.msg='';self.song_name=None;self.song_no=0
+  self.rev=self.reserved=0;self.ui=0;self.seq=0;self.msg='';self.song_name=None;self.song_no=0
   open_process=ctypes.windll.kernel32.OpenProcess
   open_process.argtypes=(ctypes.c_uint32,ctypes.c_int,ctypes.c_uint32)
   open_process.restype=ctypes.c_void_p
   self.traffic=struct.unpack_from("<IQ",self.mem,72)
   self.parent=ctypes.c_void_p(open_process(0x100000,False,pid))
+  event=ctypes.windll.kernel32.OpenEventW
+  event.argtypes=(ctypes.c_uint32,ctypes.c_int,ctypes.c_wchar_p)
+  event.restype=ctypes.c_void_p
+  self.notice=ctypes.c_void_p(event(2,False,'Local\\VerseGlideChange'+str(pid)))
+ def wake(self):
+  if self.notice:ctypes.windll.kernel32.SetEvent(self.notice)
+ def close(self):
+  if self.notice:ctypes.windll.kernel32.CloseHandle(self.notice);self.notice=None
+  if self.score is not None:self.score.close();self.score=None
+  if self.parent:ctypes.windll.kernel32.CloseHandle(self.parent);self.parent=None
+  self.mem.close()
  def alive(self):
+  if self.mem[84]:return False
   if self.score is not None and struct.unpack_from('<I',self.mem,92)[0]==self.rev:
    self.score.close();self.score=None
   totals=(self.traffic[0]+fallback.requests+sources.requests,self.traffic[1]+fallback.received+sources.received)
@@ -373,7 +428,11 @@ class Link:
   return self.parent and ctypes.windll.kernel32.WaitForSingleObject(self.parent,0)==258
  def media(self,song):
   m=self.mem;self.ui+=2
-  texture=panel(*song[:3]) if song else None
+  # Start GPU initialization concurrently with the first control texture.
+  if song:
+   struct.pack_into('<I',m,60,1);self.wake()
+  try:texture=panel(*song[:3]) if song else None
+  finally:struct.pack_into('<I',m,60,0)
   struct.pack_into('<I',m,32,self.ui-1)
   if texture:m[4096:]=texture
   else:struct.pack_into('<I',m,40,0)
@@ -387,6 +446,7 @@ class Link:
   struct.pack_into('<I',m,56,self.song_no)
   struct.pack_into('<I',m,36,song[3] if song else 0)
   struct.pack_into('<I',m,32,self.ui)
+  self.wake()
  async def command(self,s):
   m=self.mem
   code=struct.unpack_from('<I',m,40)[0]
@@ -410,14 +470,26 @@ class Link:
   except Exception:success=False
   struct.pack_into('<I',m,52,1 if success else 2)
   return success
+ def reserve(self):
+  # Canceled workers must not write into the next worker's mapping.
+  self.reserved+=2
+  pid,revision=self.pid,self.reserved
+  return lambda n:Score(pid,revision,n)
  def publish(self,packet,message):
   m=self.mem
   # Each upload lives until the renderer has copied this exact revision.
   score=None
-  if packet:
-   score=mmap.mmap(-1,len(packet),tagname=f'Local\\VerseGlideScore{self.pid}_{self.rev+2}')
-   score[:]=packet
-  self.rev+=2
+  if isinstance(packet,Score):
+   if packet.revision<=self.rev:
+    if packet is not self.score:packet.close()
+    return
+   score=packet;self.rev=packet.revision
+  else:
+   if packet:
+    score=self.reserve()(len(packet))
+    score[:]=packet
+   else:self.reserved+=2
+   self.rev=self.reserved
   struct.pack_into('<I',m,0,self.rev-1)
   text=message.encode('utf-16-le')[:990]
   m[128:1152]=text.ljust(1024,b'\0')
@@ -427,11 +499,13 @@ class Link:
   struct.pack_into('<I',m,88,len(packet) if packet else 0)
   struct.pack_into('<I',m,0,self.rev)
   self.msg=message
+  self.wake()
  def clock(self,now,position,speed):
   self.seq+=2
   struct.pack_into('<I',self.mem,4,self.seq-1)
   struct.pack_into('<ddd',self.mem,8,now,position,speed)
   struct.pack_into('<I',self.mem,4,self.seq)
+  self.wake()
 class CacheWatch:
  # Detect replacements and late arrivals during playback. No file contents leave
  # this machine. A periodic scan remains available if the directory moves.
@@ -492,8 +566,25 @@ async def run(link):
  try:await follow(link,signals)
  finally:
   signals.bind(None);signals.watch_cache(False)
-  if hasattr(signals,'manager') and hasattr(signals.manager,'close'):await signals.manager.close()
+  try:
+   if hasattr(signals,'manager') and hasattr(signals.manager,'close'):await signals.manager.close()
+  finally:
+   if isinstance(link,Link):link.close()
+def release_idle_caches():
+ # Keep the selected style and on-disk caches. Never block the event loop
+ # waiting for a canceled lookup or an atlas which is still being painted.
+ if not render_lock.acquire(blocking=False):return False
+ try:
+  sprite.cache_clear();sub_sprite.cache_clear()
+  metrics.cache_clear();language_font.cache_clear()
+  sources.index.cache_clear()
+  ui=sys.modules.get('control')
+  if ui:ui.face.cache_clear();ui.secondary_tiles.cache_clear()
+ finally:render_lock.release()
+ return True
+
 async def follow(link,signals):
+ trim_at=0
  lastRefresh=-10.
  manager=None;session=None;track=None;valid=False;pending=None;nextCheck=nextMeta=nextRetry=0;tries=0
  source='';token=-1;generation=0;network=True;apple=True
@@ -515,8 +606,17 @@ async def follow(link,signals):
     pref=currentPref
     signals.watch_cache(False)
     if track is not None:
+     trim_at=now+15
      link.publish(None,'等待播放器');link.media(None);link.clock(now*1000,0,0)
-    track=None;valid=False;previous=None;await asyncio.sleep(.3);continue
+    if trim_at and now>=trim_at:
+     trim_at=0 if release_idle_caches() else now+1
+    if pending is not None:
+     generation+=1;pending.cancel();pending=None
+    track=None;valid=False;previous=prior=missingSince=None;nextMeta=0
+    if hasattr(manager,'wait_for_session'):await manager.wait_for_session()
+    else:await asyncio.sleep(.3)
+    continue
+   trim_at=0
    newsource=session.source_app_user_model_id
    newtoken=getattr(session,'serial',0)
    boundary=source!=newsource or token!=newtoken
@@ -535,7 +635,8 @@ async def follow(link,signals):
      link.publish(None,'等待新曲目')
      if hasattr(link,'media'):link.media(None)
      link.clock(now*1000,0,0)
-     track=pending=previous=None;valid=False
+     if pending is not None:generation+=1;pending.cancel()
+     track=pending=previous=prior=None;valid=False
     nextCheck=nextMeta=0
     await signals.wait();continue
    missingSince=None
@@ -571,7 +672,8 @@ async def follow(link,signals):
      link.publish(None,'等待新曲目')
      if hasattr(link,'media'):link.media(None)
      link.clock(now*1000,0,0)
-    track=None;pending=None;previous=None;valid=False
+    if pending is not None:generation+=1;pending.cancel()
+    track=pending=previous=prior=None;valid=False;nextMeta=0
     await asyncio.sleep(.1);continue
    if not track:await asyncio.sleep(.1);continue
    requested=struct.unpack_from('<I',link.mem,100)[0] if hasattr(link,'mem') and len(link.mem)>=104 else 0
@@ -614,9 +716,14 @@ async def follow(link,signals):
    if not valid and pending is None and now>=nextRetry:
     tries+=1
     def active(g=generation,t=track,src=session):
-     return g==generation and track==t and session is src and getattr(manager,'session',src) is src and (not hasattr(link,"mem") or len(link.mem)<=108 or link.mem[108]==pref)
+     if g!=generation or track!=t or session is not src or getattr(manager,'session',src) is not src:return False
+     mem=getattr(link,'mem',None)
+     if mem is None:return True
+     try:return not (len(mem)>84 and mem[84]) and (len(mem)<=108 or mem[108]==pref)
+     except ValueError:return False  # Mapping closed while the worker was waiting.
     online=network and (tries>1 or player=='网易云音乐')
-    pending=asyncio.create_task(asyncio.to_thread(load,track,style,active,online,prior,player if known else '',getattr(session,'ncm_id',None)))
+    allocate=link.reserve() if isinstance(link,Link) else bytearray
+    pending=asyncio.create_task(asyncio.to_thread(load,track,style,active,online,prior,player if known else '',getattr(session,'ncm_id',None),allocate))
    tick=time.perf_counter()*1000
    age=(time.time()-stamp)*1000
    state=(pos,playing,stamp)
@@ -640,7 +747,8 @@ async def follow(link,signals):
    if hasattr(link,'media'):link.media(None)
    if hasattr(manager,'close'):await manager.close()
    signals.manager=None
-   signals.bind(None);signals.watch_cache(False);manager=session=track=pending=None;previous=None;nextCheck=0
+   if pending is not None:generation+=1;pending.cancel()
+   signals.bind(None);signals.watch_cache(False);manager=session=track=pending=None;previous=prior=missingSince=None;nextCheck=nextMeta=0
    await asyncio.sleep(.8)
 if __name__=='__main__':
  asyncio.run(run(Link(int(sys.argv[1]))))

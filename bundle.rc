@@ -1,2 +1,4 @@
 #include "icon.rc"
 102 RCDATA "runtime.bin"
+103 RCDATA "vs.cso"
+104 RCDATA "ps.cso"

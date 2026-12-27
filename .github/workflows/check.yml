@@ -23,7 +23,7 @@ jobs:
           .\build.ps1 -Tests -Bundle
           if ($LASTEXITCODE) { throw "Build failed" }
           .\test_session_priority.ps1
-          foreach ($test in 'test_local','test_clock_recovery','test_language','test_files','test_providers','test_source_priority','test_netease','test_netease_bar') {
+          foreach ($test in 'test_local','test_clock_recovery','test_language','test_files','test_providers','test_source_priority','test_netease','test_netease_bar','test_transport','test_efficiency') {
             & .\.venv\Scripts\python.exe -B -X utf8 "$test.py"
             if ($LASTEXITCODE) { throw $test }
           }

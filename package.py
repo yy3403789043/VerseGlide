@@ -1,23 +1,31 @@
 """Generate the Windows Compression API payload and integrity manifest for live.cpp."""
 from pathlib import Path
-import ctypes as c,sys,io,zipfile,hashlib,struct,PIL
+import ctypes as c,sys,io,zipfile,hashlib,struct,PIL,gzip,json
 here=Path(__file__).resolve().parent
 prefix=Path(sys.base_prefix)
 assert sys.version_info[:2]==(3,13) and sys.maxsize>2**32
 files={}
-for n in ('SessionHost.exe','bridge.py','session.py','netease.py','netease_bar.py','fallback.py','sources.py','translation.py','amll.json.gz','ticker.py','control.py'):
+for n in ('SessionHost.exe','bridge.py','session.py','transport.py','netease.py','netease_bar.py','fallback.py','sources.py','translation.py','amll.json.gz','ticker.py','control.py'):
  if n=='amll.json.gz' and not (here/n).exists():continue
  files[n]=(here/n).read_bytes()
+if 'amll.json.gz' in files:
+ index=json.loads(gzip.decompress(files['amll.json.gz']))
+ def compact(v):return json.dumps(v,ensure_ascii=False,separators=(',',':')).encode()
+ packed=b'{\n'+b',\n'.join(compact(k)+b':'+compact(v) for k,v in index.items())+b'\n}'
+ assert json.loads(packed)==index
+ files['amll.json.gz']=gzip.compress(packed,compresslevel=9,mtime=0)
 for n in ('pythonw.exe','python313.dll','python3.dll','vcruntime140.dll','vcruntime140_1.dll','LICENSE.txt'):
  files[n]=(prefix/n).read_bytes()
-for n in ('_asyncio','_bz2','_ctypes','_decimal','_elementtree','_hashlib','_lzma','_overlapped','_queue','_socket','_ssl','pyexpat','select','unicodedata'):
+for n in ('_asyncio','_ctypes','_elementtree','_overlapped','_queue','_socket','pyexpat','select','unicodedata'):
  files[n+'.pyd']=(prefix/'DLLs'/(n+'.pyd')).read_bytes()
-for n in ('libcrypto-3.dll','libssl-3.dll','libffi-8.dll','zlib1.dll'):
+for n in ('libffi-8.dll','zlib1.dll'):
  files[n]=(prefix/'DLLs'/n).read_bytes()
 files['python313._pth']=b'python313.zip\n.\n'
 data=io.BytesIO()
 keep=set('sysconfig asyncio collections concurrent ctypes email encodings html http importlib json logging pathlib re urllib xml zipfile zoneinfo'.split())
 omit=set('pydoc pdb antigravity turtle doctest idlelib this webbrowser zipapp smtpd tabnanny trace trace_modules imaplib ftplib poplib mailbox mailcap difflib dis cProfile wsgiref dbm profile'.split())-{'dis','difflib'}
+# Exclude development tools, unused mail protocols and platform-only helpers.
+omit.update('tarfile pickletools optparse smtplib bdb plistlib socketserver pstats _osx_support modulefinder wave compileall timeit cmd fileinput pyclbr filecmp graphlib _android_support shelve rlcompleter sched getpass pty netrc _aix_support _ios_support _apple_support tty __hello__'.split())
 with zipfile.ZipFile(data,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
  for p in sorted((prefix/'Lib').iterdir()):
   if p.is_dir() and p.name not in keep:continue
@@ -35,7 +43,7 @@ files['Pillow-LICENSE.txt']=next(src.parent.glob('pillow-*.dist-info/licenses/LI
 for name in ('NOTICE.md','PRIVACY.md','README.md','README.en.md','LICENSE','CONTRIBUTING.md'):
  files[name]=(here/name).read_bytes()
 files['Components.txt']=(
- f'VerseGlide 0.1.6\nCPython {sys.version.split()[0]} (selected standard library modules, LICENSE.txt)\n'
+ f'VerseGlide 0.1.7\nCPython {sys.version.split()[0]} (selected standard library modules, LICENSE.txt)\n'
  f'Pillow {PIL.__version__} (selected modules and native components, Pillow-LICENSE.txt)\n'
  'AMLL metadata (CC0) https://github.com/amll-dev/amll-ttml-db\n'
  'See NOTICE.md for dependencies and LICENSE for VerseGlide.\n').encode()
@@ -44,7 +52,12 @@ manifest=struct.pack('<II',len(files),len(payload))
 for name,body in files.items():
  assert len(name)<64 and '..' not in name
  manifest+=struct.pack('<64sI32s',name.encode('ascii'),len(body),hashlib.sha256(body).digest())
-tag=hashlib.sha256(manifest).hexdigest()[:16]
+# Reuse the per-user extraction directory across compatible updates.
+# The file table and CPython ABI define the layout. Every launch still
+# verifies each file against the full, embedded SHA-256 manifest. Rollback
+# restores different files from the older executable's own payload.
+slot='vg-runtime-v2:'+sys.implementation.cache_tag+':'+','.join(sorted(files))
+tag=hashlib.sha256(slot.encode('ascii')).hexdigest()[:16]
 cab=c.WinDLL('cabinet',use_last_error=True)
 handle=c.c_void_p()
 if not cab.CreateCompressor(5,None,c.byref(handle)):raise c.WinError(c.get_last_error())

@@ -31,11 +31,22 @@ def run():
             assert '本地文件 · 逐字' in log and 'active 2/2' in log
             if bundled:
                 runtime, = state.glob('runtime-*')
-                for f in ('pythonw.exe','SessionHost.exe','Pillow-LICENSE.txt','LICENSE.txt','LICENSE','ticker.py','netease.py','netease_bar.py'):
+                for f in ('pythonw.exe','SessionHost.exe','Pillow-LICENSE.txt','LICENSE.txt','LICENSE','ticker.py','netease.py','netease_bar.py','transport.py'):
                     assert (runtime/f).stat().st_size
                 assert not (runtime/'local-zh.json').exists()
+                assert not list(runtime.glob('libcrypto*'))
+                assert not list(runtime.glob('libssl*'))
+                assert not any(runtime.rglob('*.ttf')) and not any(runtime.rglob('*.ttc'))
                 # Catch missing dependencies in the standalone build.
-                code = 'import netease_bar as nb; assert nb.locate([0]*10000, 400, 1) is None'
+                code = """import netease_bar as nb, transport, hashlib, gzip, json, sources
+assert transport.api() and hashlib.sha256()
+assert transport.request('https://demo.invalid',{}).full_url=='https://demo.invalid'
+assert nb.locate([0]*10000, 400, 1) is None
+if sources.INDEX.exists():
+    expected=json.loads(gzip.decompress(sources.INDEX.read_bytes()))
+    db=sources.index()
+    assert expected and all(db.get(k)==v for k,v in expected.items())
+"""
                 subprocess.run([str(runtime/'pythonw.exe'),'-I','-B','-c',code],
                                cwd=temp,env=env,timeout=10,check=True)
             print('Windows session, native renderer, last line OK')

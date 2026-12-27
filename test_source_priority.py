@@ -24,7 +24,7 @@ def run():
         with patch.multiple(b,STATE=root,ROOT=folder), \
              patch.multiple(f,ROOT=root/'songs',OFF=root/'off',DISABLE=root/'no-lrc'), \
              patch.multiple(src,FOLDER=folder,NCM=root/'no-ncm',AMLL=root/'no-amll'), \
-             patch.object(src.urllib.request,'urlopen',side_effect=AssertionError('unexpected network')):
+             patch.object(src.transport,'urlopen',side_effect=AssertionError('unexpected network')):
             f.save(SONG,'amll',333,TTML)
             f.save(SONG,'ncm',222,BAD)
             assert not src.player_folder('../unknown')

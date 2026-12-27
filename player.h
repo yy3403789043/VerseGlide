@@ -61,7 +61,7 @@ void readUI(volatile DWORD* seq){
  }
  emptyAt=0;
  if(length){
-  D3D11_TEXTURE2D_DESC t={};t.Width=2048;t.Height=512;t.ArraySize=1;t.Format=DXGI_FORMAT_R8G8_UNORM;t.SampleDesc.Count=1;
+  D3D11_TEXTURE2D_DESC t={};t.Width=2048;t.Height=512;t.MipLevels=3;t.ArraySize=1;t.Format=DXGI_FORMAT_R8G8_UNORM;t.SampleDesc.Count=1;
   t.BindFlags=D3D11_BIND_SHADER_RESOURCE|D3D11_BIND_RENDER_TARGET;t.MiscFlags=D3D11_RESOURCE_MISC_GENERATE_MIPS;
   ID3D11Texture2D* tex;OK(dev->CreateTexture2D(&t,0,&tex));ctx->UpdateSubresource(tex,0,0,linkData+4096,4096,0);
   ID3D11ShaderResourceView *srv;OK(dev->CreateShaderResourceView(tex,0,&srv));ctx->GenerateMips(srv);

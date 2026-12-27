@@ -1,7 +1,8 @@
 #pragma once
 #include <compressapi.h>
 #include <bcrypt.h>
-// An embedded, immutable manifest identifies the per-user runtime. On a warm
+// The layout identifies the runtime directory. A fixed-size SHA-256 table
+// inside this executable identifies the required file contents. On a warm
 // start read only the installed files, without allocating a second copy.
 namespace Bundle {
 struct Entry { char name[64]; DWORD bytes; BYTE sha[32]; };
@@ -10,7 +11,14 @@ static bool verify(BYTE* ptr,const Entry& e) {
  BYTE result[32];
  return BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,ptr,e.bytes,result,32)==0&&!memcmp(result,e.sha,32);
 }
+static bool plainDirectory(const WCHAR* path){
+ if(!CreateDirectoryW(path,nullptr)&&GetLastError()!=ERROR_ALREADY_EXISTS)return false;
+ DWORD attr=GetFileAttributesW(path);
+ return attr!=INVALID_FILE_ATTRIBUTES&&(attr&FILE_ATTRIBUTE_DIRECTORY)&&!(attr&FILE_ATTRIBUTE_REPARSE_POINT);
+}
 static bool matches(const WCHAR* path,const Entry& e){
+ DWORD attr=GetFileAttributesW(path);
+ if(attr==INVALID_FILE_ATTRIBUTES||(attr&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY)))return false;
  HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
  if(f==INVALID_HANDLE_VALUE)return false;
  LARGE_INTEGER n={};
@@ -23,12 +31,19 @@ static bool matches(const WCHAR* path,const Entry& e){
 }
 static bool install(const WCHAR* path,BYTE* data,const Entry& e){
  if(!verify(data,e))return false;
- WCHAR tmp[2048];swprintf(tmp,2048,L"%ls.part",path);
- HANDLE f=CreateFileW(tmp,GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+ // Never truncate a pre-existing link or another launch's staging file.
+ WCHAR tmp[2048];
+ swprintf(tmp,2048,L"%ls.%lu.%llu.part",path,GetCurrentProcessId(),GetTickCount64());
+ HANDLE f=CreateFileW(tmp,GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
  if(f==INVALID_HANDLE_VALUE)return false;
  DWORD n=0;bool ok=WriteFile(f,data,e.bytes,&n,nullptr)&&n==e.bytes;
  CloseHandle(f);
- if(ok&&MoveFileExW(tmp,path,MOVEFILE_REPLACE_EXISTING))return true;
+ if(ok)for(int i=0;i<6;i++){
+  if(MoveFileExW(tmp,path,MOVEFILE_REPLACE_EXISTING))return true;
+  DWORD err=GetLastError();
+  if(err!=ERROR_SHARING_VIOLATION&&err!=ERROR_ACCESS_DENIED)break;
+  if(i<5)Sleep(50u<<i);
+ }
  DeleteFileW(tmp);return false;
 }
 static bool unpack(WCHAR* root){
@@ -45,10 +60,10 @@ static bool unpack(WCHAR* root){
  }
  WCHAR base[2048];DWORD n=ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\VerseGlide",base,2048);
  if(!n||n>1800)return false;
- CreateDirectoryW(base,nullptr);
+ if(!plainDirectory(base))return false;
  swprintf(root,2048,L"%ls\\runtime-%ls",base,tag);
- CreateDirectoryW(root,nullptr);
- WCHAR path[2048];swprintf(path,2048,L"%ls\\PIL",root);CreateDirectoryW(path,nullptr);
+ if(!plainDirectory(root))return false;
+ WCHAR path[2048];swprintf(path,2048,L"%ls\\PIL",root);if(!plainDirectory(path))return false;
  const Entry* entries=(const Entry*)(blob+24);
  BYTE* begin=blob+24+count*sizeof(Entry);
  BYTE* contents=nullptr;

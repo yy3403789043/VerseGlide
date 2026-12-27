@@ -1,7 +1,7 @@
 """Bounded local cache and opt-out synchronized lyrics fallback."""
 from pathlib import Path
 import ctypes,functools
-import urllib.request,urllib.parse,urllib.error,os,re,time,hashlib,json,unicodedata,threading
+import transport,urllib.parse,urllib.error,os,re,time,hashlib,json,unicodedata,threading
 STATE=Path(os.environ['LOCALAPPDATA'])/'VerseGlide'
 ROOT=STATE/'songs'
 OFF=STATE/'offline.flag'
@@ -29,14 +29,14 @@ def read(song,source):
   result=json.loads(p.read_text('utf8'))
   if not isinstance(result,list) or len(result)!=2 or not all(isinstance(z,str) for z in result):return None
   return result
- except (OSError,ValueError):return None
+ except (OSError,ValueError,RecursionError):return None
 def save(song,source,key,body):
  try:
   ROOT.mkdir(exist_ok=True,parents=True)
   p=name(song,source)
   data=json.dumps([str(key),body],ensure_ascii=False).encode()
   if len(data)>1024*1024:return
-  if p.exists() and p.read_bytes()==data:return
+  if p.exists() and p.stat().st_size==len(data) and p.read_bytes()==data:return
   tmp=p.with_suffix(p.suffix+'.tmp'+str(os.getpid())+'.'+str(threading.get_ident()))
   tmp.write_bytes(data);tmp.replace(p)
   total=0
@@ -110,18 +110,20 @@ def fetch(song,active=lambda:True):
    if not allowed() or not active():return None
    try:
     url='https://lrclib.net/api/'+endpoint+'?'+urllib.parse.urlencode(args)
-    req=urllib.request.Request(url,headers={'User-Agent':'VerseGlide/0.1 (local desktop player)'})
+    req=transport.request(url,headers={'User-Agent':'VerseGlide/0.1 (local desktop player)'},active=active)
     requests+=1
-    with urllib.request.urlopen(req,timeout=4) as r:
+    with transport.urlopen(req,timeout=4) as r:
      raw=r.read(768*1024);received+=len(raw);data=json.loads(raw)
     found=select(song,data if isinstance(data,list) else [data])
     if found and active() and allowed():
      save(song,'lrc',*found)
      return found
    except urllib.error.HTTPError as e:
+    if e.code!=429 and (not active() or not allowed()):return None
     if e.code==404:continue
     pause=now+(180 if e.code==429 else 45);return None
    except Exception:
-    pause=now+40;return None
-  hold[song]=now+3600
+    if active() and allowed():pause=now+40
+    return None
+  if active() and allowed():hold[song]=now+3600
  return None
