@@ -1,5 +1,15 @@
 # 版本记录
 
+## 0.1.7 · Windows 11 x64
+
+- 精简单文件与运行库，联网查词使用 Windows 的 WinHTTP 和系统证书。兼容的更新可复用运行库目录，启动时会校验并修复损坏的组件。
+- 降低逐字动画的 CPU 和排版内存开销。画面静止时减少重绘，锁屏时暂停渲染。播放器会话结束约 15 秒后释放图形资源和字形缓存，暂停播放时保留歌词。
+- 切歌时并行准备歌词与播放控制栏。上一首歌取消的查词请求不再导致下一首暂时跳过同一来源。改进播放器连接中断、显卡设备丢失和异常退出后的恢复。
+
+- The smaller standalone build uses Windows WinHTTP and the system certificate store for lyric lookups. Compatible updates reuse the runtime folder and check for missing or damaged components at launch.
+- Word animations use less CPU and text layout needs less memory. VerseGlide skips redundant frames, stops rendering when Windows locks, and releases graphics resources and cached glyphs about 15 seconds after the media session ends. Pausing keeps the lyrics visible.
+- Lyric matching now runs alongside playback panel rendering. Cancelling a lookup during a track change no longer puts that provider on hold for the next track. Improved recovery after a media connection or graphics device is lost, and cleanup after an unexpected exit.
+
 ## 0.1.6 · Windows 11 x64
 
 - 网易云音乐没有提供系统播放进度时，词漾在本机核对曲目与进度条。向前、向后或暂停时拖动，歌词会重新对齐。最小化后沿用最近一次有效位置，恢复主窗口后重新校准。
