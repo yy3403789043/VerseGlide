@@ -7,7 +7,8 @@
 - 感谢 [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db) 及逐词时间轴贡献者。构建时按上游 metadata/raw-lyrics-index.jsonl 生成本地索引，使用时只获取命中的文件。上游仓库标注 CC0-1.0，具体歌曲文字及翻译的权利应分别核实。
 - [LRCLIB](https://lrclib.net/docs) 提供同步歌词查询，另见其[隐私说明](https://lrclib.net/privacy)。
 - [网易云音乐](https://music.163.com/) 接入使用非官方查询端点。未获平台背书，不保证长期可用。请在符合适用条款和授权范围时使用，来源可关闭。
-- Windows 媒体会话用于识别播放状态，不读取播放器私有歌词缓存。播放器名称仅供说明兼容性。请勿在 Issue 或 PR 中发布受保护的歌词或译文。
+- Apple Music 原词为用户主动启用的非官方兼容功能。词漾通过 Windows 媒体会话识别播放状态，并可在本机匹配客户端已提供的同步歌词，通过 Windows UI 自动化请求客户端显示歌词。请遵守 [Apple 媒体服务条款](https://www.apple.com/legal/internet-services/itunes/) 及适用的内容授权要求。项目与 Apple 无隶属或认证关系，不附带 Apple 歌词、账号、字体或客户端组件。
+- 播放器名称仅供说明兼容性。请勿在 Issue 或 PR 中发布受保护的歌词或译文。
 
 ## 构建与运行依赖
 

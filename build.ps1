@@ -13,6 +13,8 @@ $fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $md="$env:WINDIR\System32\WinMetadata"
 & "$fx\csc.exe" /nologo /utf8output /r:"$fx\System.Runtime.InteropServices.WindowsRuntime.dll" /optimize+ /target:winexe /out:SessionHost.exe /r:"$fx\System.Runtime.dll" /r:"$fx\System.Runtime.WindowsRuntime.dll" /r:"$md\Windows.Foundation.winmd" /r:"$md\Windows.Media.winmd" /r:"$md\Windows.Storage.winmd" SessionHost.cs
 if($LASTEXITCODE){throw 'SessionHost'}
+& "$fx\csc.exe" /nologo /utf8output /optimize+ /target:winexe /out:ApplePanel.exe /r:"$fx\WPF\UIAutomationClient.dll" /r:"$fx\WPF\UIAutomationTypes.dll" /r:"$fx\WPF\WindowsBase.dll" ApplePanel.cs
+if($LASTEXITCODE){throw 'ApplePanel'}
 if(!(Test-Path '.\amll.json.gz')){
  & $py -B -X utf8 update_index.py
  if($LASTEXITCODE){Write-Warning 'AMLL unavailable. Run update_index.py later. Other providers still work.'}

@@ -31,7 +31,7 @@ def run():
             assert '本地文件 · 逐字' in log and 'active 2/2' in log
             if bundled:
                 runtime, = state.glob('runtime-*')
-                for f in ('pythonw.exe','SessionHost.exe','Pillow-LICENSE.txt','LICENSE.txt','LICENSE','ticker.py','netease.py','netease_bar.py','transport.py'):
+                for f in ('pythonw.exe','SessionHost.exe','ApplePanel.exe','apple_load.py','apple_native.py','Pillow-LICENSE.txt','LICENSE.txt','LICENSE','ticker.py','netease.py','netease_bar.py','transport.py'):
                     assert (runtime/f).stat().st_size
                 assert not (runtime/'local-zh.json').exists()
                 assert not list(runtime.glob('libcrypto*'))
@@ -39,6 +39,10 @@ def run():
                 assert not any(runtime.rglob('*.ttf')) and not any(runtime.rglob('*.ttc'))
                 # Catch missing dependencies in the standalone build.
                 code = """import netease_bar as nb, transport, hashlib, gzip, json, sources
+import apple_native, apple_load
+assert apple_load.HELPER.is_file()
+assert not apple_load.enabled(apple_native.STATE)
+assert not list(apple_native.resolve(('Demo','Solo','Album',15000),lambda:True,True))
 assert transport.api() and hashlib.sha256()
 assert transport.request('https://demo.invalid',{}).full_url=='https://demo.invalid'
 assert nb.locate([0]*10000, 400, 1) is None

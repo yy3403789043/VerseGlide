@@ -10,6 +10,14 @@ static void checkPage(){
  using namespace Sheet;
  draw();++pages;
  if(!dialog&&!custom&&!unlockHere){
+  if(tab==2){
+   assert(find(325,249).code==Local);
+   assert(find(325,289).code==AppleLyrics);
+   assert(find(325,329).code==Amll);
+   assert(find(325,369).code==Netease);
+   assert(find(325,409).code==Backup);
+   assert(find(144,447).code==Folder);
+  }
   assert(find(100,514).code==ChooseUI);
   assert(find(220,514).code==Restart);
   assert(find(310,514).code==Exit);
@@ -26,6 +34,18 @@ int main(int argc,char**){
  wchar_t dir[MAX_PATH];
  assert(GetTempPathW(MAX_PATH,dir)&&GetTempFileNameW(dir,L"vgu",0,UiLang::path));
  UiLang::load();assert(!UiLang::pref);
+ // Exercise the source switches in isolated files, without showing a prompt.
+ assert(GetTempFileNameW(dir,L"vga",0,appleChoice));
+ assert(GetTempFileNameW(dir,L"vgp",0,applePath));
+ assert(GetTempFileNameW(dir,L"vgo",0,offlinePath));
+ assert(!appleUndecided()&&appleEnabled()&&offline());
+ action(AppleLyrics);assert(appleEnabled());
+ action(Local);assert(!offline());
+ action(AppleLyrics);assert(!appleEnabled());
+ assert(chooseApple(true)&&!appleEnabled());
+ action(AppleLyrics);assert(appleEnabled());
+ action(Local);assert(offline()&&appleEnabled());
+ DeleteFileW(appleChoice);DeleteFileW(applePath);DeleteFileW(offlinePath);
  const int ids[]={0,0x804,0x404,0x409,0x411,0x412,0x80a,0x416};
  assert(UiLang::detect(0xc04)==2&&UiLang::detect(0x1404)==2);
  assert(UiLang::detect(0x40c)==3&&UiLang::detect(0x816)==7);

@@ -46,6 +46,12 @@ Run the EXE directly. No Python installation is required. On first launch it ext
 
 Choose **Yes** at first launch for automatic lyric lookup. **No** uses local files and cached results only. Right-click the tray icon and open **Sources** to change this later. Ctrl + Alt + L toggles temporary click-through. Right-click the tray icon to unlock or recover the overlay.
 
+### Apple Music lyrics
+
+With online lookup enabled and Apple Music for Windows installed, VerseGlide asks separately for permission to load Apple Music lyrics on launch or upgrade. Choose **Yes** once or right-click the tray icon and enable **Sources → Auto-load Apple Music lyrics**. Look for **Apple Music** under **More** to confirm the source.
+
+After checking your player-specific files, VerseGlide matches timed lyrics in the local Apple Music client. If they are missing during playback, it may briefly open the lyrics panel, then tries to restore the previous panel or queue. It skips this step while paused, in local-only mode or when usable native lyrics are already available. Late native lyrics replace temporary fallback results, preserving the original script, line breaks, timing and available translations. Client updates, missing controls, catalog coverage and connectivity can affect availability. See [Privacy](PRIVACY.md#apple-music-for-windows).
+
 ## Players and lyrics
 
 **No lyrics with NetEase Cloud Music?** Turn on SMTC in the player under Settings → System to share playback metadata with Windows and compatible apps. If the player omits its position, VerseGlide checks the latest local playback record in read-only mode. When the track matches, it uses the progress bar in the main NetEase window to follow seeks while playing or paused.
@@ -54,7 +60,7 @@ Tested in the standard library and lyrics views of NetEase Cloud Music 3.1.44 fo
 
 Windows media sessions provide track metadata, playback position and supported controls. Recognized IDs include Spotify desktop and Store, Apple Music, NetEase Cloud Music, QQ Music, TIDAL, Deezer, Amazon Music and Qobuz. Availability depends on each player's Windows integration. Recognition tests do not establish compatibility with every client build. Browser and unknown sessions stay local.
 
-VerseGlide checks the active player’s subfolder first. For NetEase Cloud Music, its own enabled provider comes next. Shared local files and enabled caches take precedence over other online sources. Usable line timing is preserved even when another provider has word timing. The app does not read private lyric caches or reconstruct missing lyrics.
+VerseGlide checks the active player’s subfolder first. For Apple Music and NetEase Cloud Music, the player's own enabled source comes next. Shared local files and enabled caches take precedence over other online sources. Usable line timing is preserved even when another provider has word timing.
 
 If needed and enabled, online lookup uses a local AMLL index to request a matching TTML file from GitHub. NetEase can supply YRC or line timing via an unofficial endpoint. LRCLIB is the fallback for synchronized lines. No audio, credentials or lyric text is uploaded for lookup. GitHub receives the matched filename. NetEase receives the matched track ID or a title and artist search. LRCLIB can also receive album and duration. These services can see your IP address. Respect their terms and applicable rights.
 
@@ -75,4 +81,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 .\VerseGlide.exe
 ```
 
-Keep the project directory intact. The build installs Pillow and Zig into a virtual environment, compiles the native overlay and Windows media helper, and downloads the AMLL metadata index from GitHub. No commercial lyrics are bundled.
+Keep the project directory intact. The build installs Pillow and Zig into a virtual environment, compiles the native overlay, Windows media helper and optional Apple Music panel helper, and downloads the AMLL metadata index from GitHub. No commercial lyrics are bundled.

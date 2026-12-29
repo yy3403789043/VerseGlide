@@ -80,6 +80,14 @@ Lock the overlay to let clicks and scrolling reach the app underneath. Right-cli
 
 首次启动选择「是」启用自动查词。选「否」仅使用本机文件和缓存。右键托盘声波图标 → 播放源，可随时切换。打开播放器并播放一首歌，在「更多」查看当前来源和本次请求统计。
 
+### Apple Music 原词自动加载 · Apple Music lyrics
+
+在装有 Windows 版 Apple Music 的电脑上，开启联网查词后，首次启动或升级时会单独询问是否自动加载 Apple Music 原词。选「是」后，切歌时无需手动点开歌词页。也可右键托盘图标，打开 **播放源 → 自动加载 Apple Music 原词**。在「更多」查看来源是否显示 **Apple Music**。
+
+词漾先查播放器专用目录，再核对苹果客户端的同步歌词。缺词时，词漾可能短暂打开歌词面板并尝试恢复原来的面板或队列。已有原词、暂停播放或开启「仅用本机缓存」时不会自动打开面板。苹果原词晚到时会替换临时备用歌词，保留原字形、分句、时间轴及可用译文。客户端版本、可用的歌词控件、曲目和网络会影响结果。详见[隐私与联网](PRIVACY.md)。
+
+**English** · Enable **Sources → Auto-load Apple Music lyrics** to use the Windows client’s timed lyrics. If needed, VerseGlide briefly opens the lyrics panel and tries to restore the previous view. [Setup and limits](README.en.md#apple-music-lyrics).
+
 ## 支持范围
 
 **网易云音乐不显示歌词？** 打开网易云音乐「设置 → 系统 → 开启 SMTC」，允许 Windows 和支持该功能的应用收到播放信息。如果播放器没有提供进度，词漾会只读核对本机最新一条播放记录。匹配成功后，词漾根据网易云主窗口底部的进度条校准歌词，播放中或暂停时拖动都能重新定位。
@@ -88,7 +96,8 @@ Lock the overlay to let clicks and scrolling reach the app underneath. Right-cli
 
 |播放器|连接方式与边界|
 |---|---|
-|Apple Music、Spotify 桌面版及 Microsoft Store 版|通过 Windows 媒体会话获取曲名、歌手和进度。不需要向词漾提供账号，不读取播放器私有歌词缓存|
+|Apple Music Windows 版|通过 Windows 媒体会话跟随播放。用户同意后可在本机匹配苹果同步歌词，缺词时尝试让客户端加载|
+|Spotify 桌面版及 Microsoft Store 版|通过 Windows 媒体会话获取曲名、歌手和进度，无需向词漾提供账号|
 |网易云音乐、QQ 音乐、酷狗、酷我、汽水音乐|已配置播放器识别。是否提供进度和控制取决于客户端版本|
 |TIDAL、Deezer、Amazon Music、Qobuz、MusicBee、foobar2000、VLC 等|已配置常见程序名或包标识。有些播放器需要自己开启系统媒体集成|
 |浏览器与未知程序|仅匹配本地文件和已有缓存，不发送网页标题查词|
@@ -97,8 +106,8 @@ Lock the overlay to let clicks and scrolling reach the app underneath. Right-cli
 
 ## 自动歌词与翻译
 
-1. 优先读取当前播放器的专用歌词目录。网易云音乐播放时，接着查已启用的网易云来源。其余情况按顺序检查通用本地文件和已启用来源的缓存。第一份可用的同步歌词会保留原文、字形、分句和时间轴，即使只有逐行时间也不会被其他来源的逐字版替换。
-2. 以上都没有可用歌词且允许联网时，按本地索引从 GitHub 获取 AMLL 歌词，再尝试网易云音乐和 LRCLIB。开源版不读取播放器私有歌词缓存。如果备用来源缺少某句，程序无法凭空补出原句。
+1. 优先读取当前播放器的专用歌词目录。使用 Apple Music 或网易云音乐时，接着查对应的已启用来源。其余情况按顺序检查通用本地文件和已启用来源的缓存。第一份可用的同步歌词会保留原文、字形、分句和时间轴，即使只有逐行时间也不会被其他来源的逐字版替换。
+2. 以上都没有可用歌词且允许联网时，按本地索引从 GitHub 获取 AMLL 歌词，再尝试网易云音乐和 LRCLIB。如果备用来源缺少某句，程序无法凭空补出原句。
 3. 有字词时间戳时启用扫光与长音强调。强调程度由时长估算。只有逐行时间戳时整行过渡。无法可靠匹配时保留曲名和歌手。
 4. 可选择 12 种译文语言，优先使用现成译文。缺译保留原文，简繁中文不互译。不调用机器翻译。
 

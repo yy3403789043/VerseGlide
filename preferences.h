@@ -9,6 +9,7 @@ struct Preferences {
 };
 static wchar_t prefsPath[2048]={},offlinePath[2048]={},lrPath[2048]={},priorPath[2048]={};
 static wchar_t ncmPath[2048]={},amllPath[2048]={},modePath[2048]={},lyricPath[2048]={},preferred[258]={};
+static wchar_t applePath[2048]={},appleChoice[2048]={};
 static bool storageOK=true;
 int playerMode(){return preferred[0]=='='?3:!wcscmp(preferred,L"apple")?1:!wcscmp(preferred,L"system")?2:0;}
 bool setMode(int mode){
@@ -31,6 +32,8 @@ void preparePrefs(bool test){
  swprintf(priorPath,2048,L"%ls\\window-v7.bin",prefsPath);
  swprintf(lrPath,2048,L"%ls\\no-lrclib.flag",prefsPath);
  swprintf(ncmPath,2048,L"%ls\\no-netease.flag",prefsPath);
+ swprintf(applePath,2048,L"%ls\\apple-native.flag",prefsPath);
+ swprintf(appleChoice,2048,L"%ls\\apple-choice.flag",prefsPath);
  swprintf(amllPath,2048,L"%ls\\no-amll.flag",prefsPath);
  swprintf(modePath,2048,L"%ls\\player13.txt",prefsPath);
  swprintf(lyricPath,2048,L"%ls\\歌词",prefsPath);
@@ -49,6 +52,24 @@ bool setFlag(const wchar_t* path,bool value){
  CloseHandle(f);return true;
 }
 bool setOffline(bool value){return setFlag(offlinePath,value);}
+bool appleEnabled(){return GetFileAttributesW(applePath)!=INVALID_FILE_ATTRIBUTES;}
+bool appleUndecided(){
+ return !appleEnabled()&&GetFileAttributesW(appleChoice)==INVALID_FILE_ATTRIBUTES;
+}
+bool chooseApple(bool startup){
+ if(offline())return true;
+ if(startup){
+  if(!appleUndecided())return true;
+  wchar_t dir[2048];
+  DWORD n=ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\Packages\\AppleInc.AppleMusicWin_nzyj5cx40ttqa",dir,2048);
+  if(!n||n>2048||GetFileAttributesW(dir)==INVALID_FILE_ATTRIBUTES)return true;
+ }
+ bool enable=!appleEnabled();
+ if(enable&&appleUndecided()){
+  enable=MessageBoxW(win,UiLang::tr(L"自动加载 Apple Music 原词？\n\n播放时，词漾会读取本机 Apple Music 的同步歌词和下载曲目标识。缺词时可能短暂打开歌词面板，再尝试恢复原状。会向 Apple 发送候选歌曲编号来核对版本。\n\n不上传音频、歌词或账号。选「否」仍可使用其他来源。可在「播放源」随时更改。"),UiLang::tr(L"词漾 · VerseGlide"),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES;
+ }
+ return setFlag(appleChoice,true)&&setFlag(applePath,enable);
+}
 bool writePrefs(){
  if(!prefsPath[0])return true;
  RECT r;if(!GetWindowRect(win,&r))return false;

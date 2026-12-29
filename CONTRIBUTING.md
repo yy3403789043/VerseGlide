@@ -6,7 +6,7 @@
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Tests
-foreach ($test in 'test_local','test_clock_recovery','test_language','test_files','test_providers','test_source_priority') {
+foreach ($test in 'test_local','test_clock_recovery','test_language','test_files','test_providers','test_source_priority','test_apple_native','test_apple_load','test_netease','test_netease_bar','test_transport','test_efficiency') {
   & .\.venv\Scripts\python.exe -B -X utf8 "$test.py"
   if ($LASTEXITCODE) { throw $test }
 }
@@ -18,6 +18,7 @@ foreach ($test in 'test_local','test_clock_recovery','test_language','test_files
 
 - live.cpp、player.h、settings.h 处理原生绘制、控制和设置。
 - SessionHost.cs、session.py、ticker.py 处理 Windows 媒体会话和播放时钟。
+- apple_native.py、apple_load.py 和 ApplePanel.cs 处理经用户开启的本机原词匹配和面板请求。测试只用临时目录、自写歌词、模拟网络和模拟窗口。
 - bridge.py 负责异步匹配、字体排版、进度与渲染通信。
 - sources.py、fallback.py、update_index.py、translation.py 处理来源、缓存及现成译文。
 

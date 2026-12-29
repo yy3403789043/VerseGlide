@@ -8,7 +8,8 @@ from ticker import PlaybackClock
 def panel(*args):
  from control import panel as draw_panel
  return draw_panel(*args)
-from session import Manager
+from session import Manager,Session
+import apple_load
 import fallback,sources,translation
 STATE=sources.FOLDER.parent
 ROOT=sources.FOLDER
@@ -321,7 +322,7 @@ def validate_holds(row):
   return begin,end,False,[("".join(n[0] for n in notes),begin,end,0.)]
  return row
 
-def load(song,style=0,active=lambda:True,network=False,prior=None,player='',ncm_id=None,allocate=bytearray):
+def load(song,style=0,active=lambda:True,network=False,prior=None,player='',ncm_id=None,allocate=bytearray,native_phase=None):
  import sources as src
  if song[3]<=1 or not active():return
  best=None
@@ -360,6 +361,14 @@ def load(song,style=0,active=lambda:True,network=False,prior=None,player='',ncm_
  # Choose the first usable score, never rank another source above it by granularity.
  folder=src.player_folder(player)
  if folder and not local(folder):folder=None
+ if not best and native_phase and player=='Apple Music':
+  import apple_native
+  for key,body,changed in apple_native.resolve(song,active,native_phase in ('verify','fallback') and network):
+   if offer(key,body,'Apple Music','ttml'):
+    if changed and active() and apple_load.enabled(STATE):
+     fallback.save(song,'ttml',key,body)
+    break
+  if not best and native_phase in ('preflight','verify'):return None
  netease=player=='网易云音乐'
  if not best and netease:provided('ncm',network)
  if not best:local()
@@ -377,7 +386,9 @@ def load(song,style=0,active=lambda:True,network=False,prior=None,player='',ncm_
    if hit and not fallback.DISABLE.exists():offer(*hit,'LRCLIB','lrc')
  if not best or not active():return None
  key,mode,provider,lines,xml=best
- if prior==(key,mode,provider):return None
+ # A same-ID update can supply revised timings or newly arrived translations.
+ revision=(hashlib.sha256(xml.encode()).digest(),) if provider=='Apple Music' else ()
+ if prior==(key,mode,provider,*revision):return None
  with render_lock:
   if not active():return None
   configure(style)
@@ -388,7 +399,7 @@ def load(song,style=0,active=lambda:True,network=False,prior=None,player='',ncm_
    packet=layout(lines,subs,active,allocate)
    if packet is None:return None
   except (ValueError,OverflowError,struct.error,KeyError,IndexError,ZeroDivisionError,ET.ParseError,RecursionError):return None
- return key,mode,len(lines),packet,provider,cadence(lines)
+ return key,mode,len(lines),packet,provider,cadence(lines),*revision
 class Score(mmap.mmap):
  # Render directly into a single, revision-specific mapping. Only publish
  # the revision after the last pixel is ready, on the event-loop thread.
@@ -422,7 +433,9 @@ class Link:
   if self.mem[84]:return False
   if self.score is not None and struct.unpack_from('<I',self.mem,92)[0]==self.rev:
    self.score.close();self.score=None
-  totals=(self.traffic[0]+fallback.requests+sources.requests,self.traffic[1]+fallback.received+sources.received)
+  native=sys.modules.get('apple_native')
+  totals=(self.traffic[0]+fallback.requests+sources.requests+getattr(native,'requests',0),
+          self.traffic[1]+fallback.received+sources.received+getattr(native,'body_bytes',0))
   if getattr(self,'last_net',None)!=totals:
    struct.pack_into('<IQ',self.mem,72,*totals);self.last_net=totals
   return self.parent and ctypes.windll.kernel32.WaitForSingleObject(self.parent,0)==258
@@ -509,12 +522,12 @@ class Link:
 class CacheWatch:
  # Detect replacements and late arrivals during playback. No file contents leave
  # this machine. A periodic scan remains available if the directory moves.
- def __init__(self):
+ def __init__(self,root=None):
   k=ctypes.windll.kernel32
   first=k.FindFirstChangeNotificationW
   first.argtypes=(ctypes.c_wchar_p,ctypes.c_int,ctypes.c_uint32)
   first.restype=ctypes.c_void_p
-  handle=first(str(ROOT),True,1|2|8|16)
+  handle=first(str(root or ROOT),True,1|2|8|16)
   self.handle=ctypes.c_void_p(handle) if handle and handle!=ctypes.c_void_p(-1).value else None
  def changed(self):
   if not self.handle:return False
@@ -533,6 +546,15 @@ class SessionSignals:
  def __init__(self):
   self.loop=asyncio.get_running_loop();self.wake=asyncio.Event()
   self.session=None;self.tokens=[];self.metadata=False;self.watch=None
+  self.apple_watch=None;self.panel=apple_load.AutoLoad()
+ def stop_apple(self):
+  self.panel.reset()
+  if self.apple_watch:
+   self.apple_watch.close();self.apple_watch=None
+ def watch_apple(self):
+  import apple_native
+  if self.apple_watch is None or not self.apple_watch.handle:
+   self.apple_watch=CacheWatch(apple_native.ROOT)
  def watch_cache(self,enabled):
   if enabled and self.watch is None:self.watch=CacheWatch()
   if not enabled and self.watch is not None:
@@ -565,8 +587,9 @@ async def run(link):
  signals=SessionSignals()
  try:await follow(link,signals)
  finally:
-  signals.bind(None);signals.watch_cache(False)
+  signals.bind(None);signals.watch_cache(False);signals.stop_apple()
   try:
+   await signals.panel.close()
    if hasattr(signals,'manager') and hasattr(signals.manager,'close'):await signals.manager.close()
   finally:
    if isinstance(link,Link):link.close()
@@ -578,6 +601,7 @@ def release_idle_caches():
   sprite.cache_clear();sub_sprite.cache_clear()
   metrics.cache_clear();language_font.cache_clear()
   sources.index.cache_clear()
+  if 'apple_native' in sys.modules:sys.modules['apple_native'].release()
   ui=sys.modules.get('control')
   if ui:ui.face.cache_clear();ui.secondary_tiles.cache_clear()
  finally:render_lock.release()
@@ -585,7 +609,8 @@ def release_idle_caches():
 
 async def follow(link,signals):
  trim_at=0
- lastRefresh=-10.
+ lastRefresh=lastApple=-10.
+ native=auto_load=apple_miss=apple_dirty=panel_busy=reported=False
  manager=None;session=None;track=None;valid=False;pending=None;nextCheck=nextMeta=nextRetry=0;tries=0
  source='';token=-1;generation=0;network=True;apple=True
  style=0;pref=0;previous=None;lastPos=0;timer=PlaybackClock();missingSince=None
@@ -606,6 +631,7 @@ async def follow(link,signals):
     pref=currentPref
     signals.watch_cache(False)
     if track is not None:
+     signals.stop_apple()
      trim_at=now+15
      link.publish(None,'等待播放器');link.media(None);link.clock(now*1000,0,0)
     if trim_at and now>=trim_at:
@@ -632,6 +658,7 @@ async def follow(link,signals):
     # and give it one short grace period instead of rebuilding the session.
     if missingSince is None:missingSince=now
     if track and now-missingSince>.4:
+     signals.stop_apple()
      link.publish(None,'等待新曲目')
      if hasattr(link,'media'):link.media(None)
      link.clock(now*1000,0,0)
@@ -670,6 +697,7 @@ async def follow(link,signals):
    if not length or not song[0]:
     signals.watch_cache(False)
     if track is not None:
+     signals.stop_apple()
      link.publish(None,'等待新曲目')
      if hasattr(link,'media'):link.media(None)
      link.clock(now*1000,0,0)
@@ -679,12 +707,23 @@ async def follow(link,signals):
    if not track:await asyncio.sleep(.1);continue
    requested=struct.unpack_from('<I',link.mem,100)[0] if hasattr(link,'mem') and len(link.mem)>=104 else 0
    newpref=link.mem[108] if hasattr(link,'mem') and len(link.mem)>=112 else 0
+   source_change=newPanel or pref!=newpref
    if requested!=style or pref!=newpref:
     generation+=1
     if pref!=newpref:link.publish(None,'核对本机歌词 · '+track[0])
     prior=None;pref=newpref
     if pending is not None:pending.cancel()
     style=requested;valid=False;pending=None;nextRetry=0;tries=0
+   if source_change:
+    signals.stop_apple()
+    apple_miss=apple_dirty=panel_busy=reported=False
+    was_native=native
+    native=(apple and source.casefold()==apple_load.APP and isinstance(session,Session) and
+            isinstance(link,Link) and apple_load.enabled(STATE))
+    auto_load=native and network and apple_load.online(STATE)
+    native_until=now+1.8
+    if native:signals.watch_apple()
+    elif was_native:sys.modules['apple_native'].release()
    if not valid:signals.watch_cache(True)
    if signals.watch and not signals.watch.handle and pending is None and now>=nextRetry:
     signals.watch_cache(False);signals.watch_cache(True)
@@ -698,37 +737,67 @@ async def follow(link,signals):
       generation+=1;pending.cancel();pending=None
      nextRetry=now+.07
      valid=False;prior=None
+   # Artwork and other cache writes must not cancel or starve a pending
+   # match. Coalesce notifications and scan once after the worker returns.
+   if native and now-lastApple>=.20 and signals.apple_watch.changed():
+    lastApple=now;apple_dirty=True
    if pending is not None and pending.done():
     result=pending.result();pending=None
     if result:
-     key,mode,number,packet,originName,rhythm=result
+     key,mode,number,packet,originName,rhythm,*revision=result
      if hasattr(link,"mem"):struct.pack_into("<ff",link.mem,64,*rhythm)
      if hasattr(link,"mem"):struct.pack_into('<I',link.mem,104,style)
-     prior=(key,mode,originName)
+     prior=(key,mode,originName,*revision)
      origin=f'{originName} · {mode}'
      link.publish(packet,f'{origin} · {number} 行 · ID {key} | {track[0]} · {track[1]}')
      del result,packet
      # A temporary fallback must not pin the track after an outage.
      retry_native=player=='网易云音乐' and not originName.startswith(player) and network and sources.enabled('ncm')
      valid=bool(signals.watch and signals.watch.handle) and not retry_native
-     nextRetry=now+45
+     if native and originName!='Apple Music 本地文件':
+      valid=valid and bool(signals.apple_watch.handle) and originName=='Apple Music'
+     nextRetry=now+(15 if native else 45)
     else:
-     if not prior and (tries>=2 or not network):
+     if not prior and not reported and (tries>=2 or not network) and phase not in ('preflight','verify'):
+      reported=True
       link.publish(None,'暂无匹配的同步歌词 | '+track[0])
-     nextRetry=now+(.18 if tries==1 and network else 45)
+     if native:
+      if prior and prior[2]=='Apple Music' and signals.apple_watch.handle and signals.watch.handle:valid=True
+      nextRetry=now+(.23 if phase in ('preflight','verify') else 1 if tries<6 else 15)
+     else:nextRetry=now+(.18 if tries==1 and network else 45)
+    apple_miss=native and (not prior or prior[2] not in ('Apple Music','Apple Music 本地文件'))
+   if auto_load and playing and apple_miss:
+    def still_missing(owner=session,sid=token,song=track,pref_id=pref):
+     return (session is owner and manager is not None and manager.session is owner and
+             owner.serial==sid and track==song and int(owner.info.playback_status)==4 and
+             not link.mem[84] and link.mem[108]==pref_id and apple_miss)
+    signals.panel.start(STATE,source,track,still_missing,signals.wake)
+    if signals.panel.task and not signals.panel.task.done():panel_busy=True
+   if panel_busy and signals.panel.task.done():
+    panel_busy=False
+    if apple_miss:apple_dirty=True
+   if apple_dirty and pending is None:
+    valid=False;apple_dirty=False;nextRetry=min(nextRetry,now+.07)
    if not valid and pending is None and now>=nextRetry:
     tries+=1
-    def active(g=generation,t=track,src=session):
-     if g!=generation or track!=t or session is not src or getattr(manager,'session',src) is not src:return False
+    phase=None
+    if native:
+     if not signals.apple_watch.handle:signals.watch_apple()
+     if not auto_load:phase='offline'
+     elif tries==1:phase='preflight'
+     elif not prior and now<native_until and (panel_busy or tries==2):phase='verify'
+     else:phase='fallback'
+    def active(g=generation,t=track,src=session,sid=token):
+     if getattr(src,'serial',0)!=sid or g!=generation or track!=t or session is not src or getattr(manager,'session',src) is not src:return False
      mem=getattr(link,'mem',None)
      if mem is None:return True
      try:return not (len(mem)>84 and mem[84]) and (len(mem)<=108 or mem[108]==pref)
      except ValueError:return False  # Mapping closed while the worker was waiting.
-    online=network and (tries>1 or player=='网易云音乐')
+    online=network and (tries>1 or player=='网易云音乐') and phase!='offline'
     allocate=link.reserve() if isinstance(link,Link) else bytearray
     # Start matching before the main thread draws the controls. Notify the
     # event loop as soon as the result is ready, including during a pause.
-    pending=asyncio.get_running_loop().run_in_executor(None,load,track,style,active,online,prior,player if known else '',getattr(session,'ncm_id',None),allocate)
+    pending=asyncio.get_running_loop().run_in_executor(None,load,track,style,active,online,prior,player if known else '',getattr(session,'ncm_id',None),allocate,phase)
     pending.add_done_callback(lambda job:signals.wake.set())
    tick=time.perf_counter()*1000
    age=(time.time()-stamp)*1000
@@ -754,7 +823,8 @@ async def follow(link,signals):
    if hasattr(manager,'close'):await manager.close()
    signals.manager=None
    if pending is not None:generation+=1;pending.cancel()
-   signals.bind(None);signals.watch_cache(False);manager=session=track=pending=None;previous=prior=missingSince=None;nextCheck=nextMeta=0
+   signals.bind(None);signals.watch_cache(False);signals.stop_apple();manager=session=track=pending=None;previous=prior=missingSince=None;nextCheck=nextMeta=0
    await asyncio.sleep(.8)
 if __name__=='__main__':
+ sys.modules.setdefault('bridge',sys.modules[__name__])
  asyncio.run(run(Link(int(sys.argv[1]))))

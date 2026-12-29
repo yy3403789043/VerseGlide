@@ -1,5 +1,12 @@
 # 版本记录
 
+## 0.1.9 · Windows 11 x64
+
+- 在「播放源」单独开启「自动加载 Apple Music 原词」。切歌时优先核对苹果本机的同步歌词，缺词时尝试短暂打开歌词面板，随后恢复原来的视图。播放暂停、仅用本机或切到其他播放器时不触发。
+- 苹果原词晚到时自动替换备用歌词。保留原文、分句及逐字或逐行时间。专用目录内的手动歌词仍然优先。新增七种界面的开关与说明。
+- Enable **Sources → Auto-load Apple Music lyrics** separately. VerseGlide checks the local Windows client first and can briefly open its lyrics panel when needed, then tries to restore the previous view. No panel requests while paused, in local-only mode or on other players.
+- Late native lyrics replace temporary fallback results. Original script, line breaks and word or line timing are preserved. Player-specific manual files still take priority. The new switch and prompt are available in all seven interface languages.
+
 ## 0.1.8 · Windows 11 x64
 
 - 修复歌词目录中其他文件的连续写入可能使在线查词一直无法完成的问题。播放器专用目录里的当前曲目歌词到达后，仍会优先切回原词。公开版只监听用户的歌词目录，不操作 Apple Music 的界面。

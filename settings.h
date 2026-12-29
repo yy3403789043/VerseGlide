@@ -8,7 +8,7 @@ using namespace D2D1;
 constexpr float PW=376,PH=556;
 constexpr int White=0xffffff,Accent=0x98d7ff,Blue=0x348eed,Red=0xff9e9d;
 enum {Close=1,Lock,Show,Lang,Motion,Size,NormalSize,CenterWindow,Restore,Confirm,Cancel,Exit,Local,Earlier,Later,Zero,
-      Strength,Blur,Alpha,Frost,BackDefault,InkWheel,TintWheel,R,G,B,Done,Revert,Quick,Backup,Spacing,Netease,Amll,Folder,
+      Strength,Blur,Alpha,Frost,BackDefault,InkWheel,TintWheel,R,G,B,Done,Revert,Quick,Backup,Spacing,Netease,Amll,Folder,AppleLyrics,
       Tab=40,Align=50,Width=60,Font=70,Back=80,Ink=90,Tint=110,Mode=130,ChooseLanguage=140,Language=150,ChooseUI=180,UIChoice=190,Restart=200};
 struct Hit{int code;float x,y,w,h;bool slider;};
 static Hit targets[72];int count=0;
@@ -263,15 +263,16 @@ void playerPage(){
  const wchar_t* modes[]={UiLang::tr(L"自动"),UiLang::tr(L"仅苹果"),UiLang::tr(L"跟随系统"),UiLang::tr(L"固定当前")};
  choice(181,Mode,playerMode(),modes,4,33,310);
  const wchar_t* tips[]={UiLang::tr(L"优先正在播放的音乐，同时播放时苹果优先"),UiLang::tr(L"仅连接 Apple Music"),UiLang::tr(L"优先正在播放的系统媒体会话"),UiLang::tr(L"仅连接选定的播放器，切歌时继续跟随")};
- text(tips[playerMode()],34,216,308,12,400,White,.63f);
- line(34,236,342,236);
+ text(tips[playerMode()],34,211,308,12,400,White,.63f);
+ line(34,228,342,228);
  bool on=!offline();
- sw(Local,UiLang::tr(L"仅用本机缓存"),261,!on);
- sw(Amll,UiLang::tr(L"AMLL 逐字歌词"),303,on&&GetFileAttributesW(amllPath)==INVALID_FILE_ATTRIBUTES);
- sw(Netease,UiLang::tr(L"网易云音乐补充歌词"),345,on&&GetFileAttributesW(ncmPath)==INVALID_FILE_ATTRIBUTES);
- sw(Backup,UiLang::tr(L"LRCLIB 同步歌词"),387,on&&!backupDisabled());
- pillButton(Folder,UiLang::tr(L"打开本地歌词文件夹"),33,432,310);
- text(UiLang::tr(L"按「歌手 - 歌名」命名，支持 TTML、YRC、LRC"),26,466,324,12,400,White,.62f,1);
+ sw(Local,UiLang::tr(L"仅用本机缓存"),249,!on);
+ sw(AppleLyrics,UiLang::tr(L"自动加载 Apple Music 原词"),289,on&&appleEnabled());
+ sw(Amll,UiLang::tr(L"AMLL 逐字歌词"),329,on&&GetFileAttributesW(amllPath)==INVALID_FILE_ATTRIBUTES);
+ sw(Netease,UiLang::tr(L"网易云音乐补充歌词"),369,on&&GetFileAttributesW(ncmPath)==INVALID_FILE_ATTRIBUTES);
+ sw(Backup,UiLang::tr(L"LRCLIB 同步歌词"),409,on&&!backupDisabled());
+ pillButton(Folder,UiLang::tr(L"打开本地歌词文件夹"),33,447,310);
+ text(UiLang::tr(L"按「歌手 - 歌名」命名，支持 TTML、YRC、LRC"),26,475,324,12,400,White,.62f,1);
 }
 void morePage(){
  wchar_t s[640];
@@ -427,7 +428,7 @@ void action(int k){
  if(k==InkWheel||k==TintWheel){custom=k;oldAuto=look.autoColor;oldColor=k==InkWheel?look.ink:look.tint;draw();return;}
  if(k==Confirm){
   look=Appearance{};lineSpace=100;targetLanguage=0;bilingual=lyricsOn=true;offsetMs=0;setLock(false,false);
-  bool netOK=setFlag(lrPath,false)&&setFlag(ncmPath,false)&&setFlag(amllPath,false)&&setMode(0);netOK=changeUI(0)&&netOK;if(linkData)linkData[108]++;defaults();sendStyle();tab=0;dialog=0;
+  bool netOK=setFlag(lrPath,false)&&setFlag(ncmPath,false)&&setFlag(amllPath,false)&&setFlag(applePath,false)&&setMode(0);netOK=changeUI(0)&&netOK;if(linkData)linkData[108]++;defaults();sendStyle();tab=0;dialog=0;
   if(!netOK){savePrefs();storageOK=false;draw();return;}
  }else if(k==Revert)restoreColor();
  else if(k==Done){if(custom==InkWheel)look.autoColor=0;custom=0;}
@@ -439,6 +440,12 @@ void action(int k){
  else if(k>=Mode&&k<Mode+4){
   if(k==Mode+3&&!playerID[0])return;
   storageOK=setMode(k-Mode);if(storageOK&&linkData)linkData[108]++;draw();return;
+ }
+ else if(k==AppleLyrics){
+  if(offline())return;
+  storageOK=chooseApple(false);
+  if(storageOK&&linkData)linkData[108]++;
+  draw();return;
  }
  else if(k==Local||k==Backup||k==Netease||k==Amll){
   if(k!=Local&&offline())return;
