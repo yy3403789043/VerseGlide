@@ -1,5 +1,10 @@
 # 版本记录
 
+## 0.1.8 · Windows 11 x64
+
+- 修复歌词目录中其他文件的连续写入可能使在线查词一直无法完成的问题。播放器专用目录里的当前曲目歌词到达后，仍会优先切回原词。公开版只监听用户的歌词目录，不操作 Apple Music 的界面。
+- Fixed a case where unrelated writes to the lyrics folder could prevent online lookups from completing. A matching file in the current player’s folder still takes priority as soon as it arrives. The public build watches user-provided lyrics and leaves the Apple Music interface untouched.
+
 ## 0.1.7 · Windows 11 x64
 
 - 精简单文件与运行库，联网查词使用 Windows 的 WinHTTP 和系统证书。兼容的更新可复用运行库目录，启动时会校验并修复损坏的组件。

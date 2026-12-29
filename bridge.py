@@ -657,6 +657,7 @@ async def follow(link,signals):
     nextMeta=now+1.2
     if (track!=song or boundary) and song[0] and length:
      generation+=1;source=newsource;token=newtoken
+     stamp_local=sources.local_stamp(song,player)
      network=known and fallback.safe(song) and (STATE/"network-choice.flag").exists()
      prior=None
      if hasattr(link,'media'):link.source=source;link.token=token
@@ -687,14 +688,16 @@ async def follow(link,signals):
    if not valid:signals.watch_cache(True)
    if signals.watch and not signals.watch.handle and pending is None and now>=nextRetry:
     signals.watch_cache(False);signals.watch_cache(True)
-   if signals.watch and (pending is None or now-lastRefresh>1) and signals.watch.changed():
+   if signals.watch and now-lastRefresh>=.14 and signals.watch.changed():
     lastRefresh=now
-    if pending is not None:
-     generation+=1;pending.cancel();pending=None
     if not signals.watch.handle:signals.watch_cache(False)
-    if valid or tries or not nextRetry:nextRetry=now+.12
-    valid=False;tries=0
-    prior=None
+    current_local=sources.local_stamp(track,player)
+    if current_local!=stamp_local:
+     stamp_local=current_local
+     if pending is not None:
+      generation+=1;pending.cancel();pending=None
+     nextRetry=now+.07
+     valid=False;prior=None
    if pending is not None and pending.done():
     result=pending.result();pending=None
     if result:

@@ -131,8 +131,34 @@ async def late_file():
                 done.set()
                 if not task.done():task.cancel()
 
+async def noisy_folder():
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from test_providers import Player
+    class Changed:
+        handle=True
+        def changed(self):return True
+        def close(self):pass
+    with tempfile.TemporaryDirectory() as td:
+        root=Path(td);folder=root/'lyrics';folder.mkdir()
+        (root/'network-choice.flag').touch()
+        player=Player('AppleInc.AppleMusicWin_test!App')
+        manager=SimpleNamespace(request_async=AsyncMock(return_value=player))
+        calls=[]
+        def prepare(song,style,active,network,*args):
+            calls.append(network)
+            if network:return 'sample','逐行',2,b'ok','LRCLIB',(1,1)
+        with patch.multiple(b,Manager=manager,ROOT=folder,STATE=root,CacheWatch=Changed,load=prepare),patch.object(src,'FOLDER',folder):
+            old=src.local_stamp(SONG,'Apple Music')
+            (folder/'unrelated.lrc').write_text('test','utf8')
+            assert src.local_stamp(SONG,'Apple Music')==old
+            await asyncio.wait_for(b.run(player),3)
+            assert calls==[False,True] and 'LRCLIB' in player.status
+    print('Unrelated directory writes cannot starve a missing song lookup OK')
+
 if __name__=='__main__':
     nested_timing()
     cancelled_lookup()
     asyncio.run(late_file())
+    asyncio.run(noisy_folder())
     run()

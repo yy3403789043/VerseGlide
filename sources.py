@@ -57,7 +57,7 @@ def player_folder(label):
  # Use only labels defined above, never an untrusted session or executable path.
  if label and any(label==name for _,name,_ in PLAYERS):return FOLDER/label
 
-def local(song,folder_override=None):
+def local_paths(song,folder_override=None):
  t,a,album,d=song
  names=[a+' - '+t,t+' - '+a]
  if not a:names=[t]
@@ -68,9 +68,25 @@ def local(song,folder_override=None):
    if len(name)>200 or re.search(r'[\\/:*?"<>|\x00]',name):continue
    for ext in ('ttml','yrc','lrc'):
     path=folder/(name+'.'+ext)
-    try:
-     if path.is_file():yield ext,read_file(path)
-    except (OSError,UnicodeError):pass
+    yield ext,path
+
+def local(song,folder_override=None):
+ for ext,path in local_paths(song,folder_override):
+  try:
+   if path.is_file():yield ext,read_file(path)
+  except (OSError,UnicodeError):pass
+
+def local_stamp(song,label):
+ # A cover download or a file for a different track does not invalidate
+ # an in-flight request. Check only candidate paths inside the watched tree.
+ info=[]
+ for folder in (player_folder(label),FOLDER):
+  if folder is None:continue
+  for _,path in local_paths(song,folder):
+   try:st=path.stat()
+   except OSError:continue
+   info.append((path,st.st_size,st.st_mtime_ns,st.st_ctime_ns))
+ return tuple(info)
 
 def timed(body,d):
  # Keep plain lines in mixed files. A broken syllable must not erase text.
